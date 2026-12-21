@@ -1,0 +1,194 @@
+# RootVector
+
+**Evidence-backed incident investigation for modern software delivery.**
+
+RootVector is a local incident management API. Start with a failing service, record what happened, attach observations and follow the decisions that changed its status.
+
+**Day 1 of 7** · Backend foundation · [Verification report](docs/daily-progress/day-01.md) · [Architecture walkthrough](docs/architecture/backend-walkthrough.md) · [Practice guide](docs/research/day-01-practice.md)
+
+## Why keep a separate incident history?
+
+A spike in checkout timeouts might follow a deployment, a configuration change or an upstream outage. Observations often live in separate consoles and chat threads. A timeline needs to distinguish the moment a metric changed from the moment someone attached it to the investigation.
+
+RootVector stores evidence and audit events separately. The longer-term goal is to correlate delivery events and application signals, then propose hypotheses with inspectable evidence and independent scores. Today a person supplies observations and moves the incident through review. GitLab ingestion, model-based investigation, scoring and automated remediation are absent.
+
+## What works
+
+- Create projects and incidents. Browse, filter and sort incidents with bounded pagination.
+- Attach evidence with an observation time and optional metadata. Read an incident's audit history.
+- Enforce five status transitions and record successful writes atomically. Concurrent decisions use conditional database writes.
+- Check the process and dependencies independently. Trace requests with structured logs and request IDs.
+- Explore an OpenAPI contract, load simulated incidents and run tests against a separate database.
+
+```mermaid
+flowchart LR
+    Client[Local client or Swagger UI] -->|HTTP| API
+    subgraph API[NestJS process]
+        HTTP[Logging and validation] --> Projects
+        HTTP --> Incidents
+        HTTP --> Evidence
+        HTTP --> Health
+        Projects --> DB[Prisma and pg]
+        Incidents --> DB
+        Evidence --> DB
+        Health --> DB
+    end
+    DB --> PG[(PostgreSQL)]
+    Health -->|PING| Redis[(Redis)]
+```
+
+The pnpm workspace contains one strict TypeScript backend. It uses Node.js 26 LTS, NestJS 12, Prisma 7, PostgreSQL 18, Redis 8, Zod, Pino and Swagger. Docker Compose manages the local stack. Jest and Supertest cover behavior, with ESLint and Prettier for code checks. See the [version research](docs/research/day-01-backend-foundations.md).
+
+A **Project** owns many **Incidents**. Each incident owns **Evidence** and **AuditLog** entries. UUID keys, restricted foreign keys and timezone-aware timestamps preserve those links. The [database guide](docs/architecture/database-design.md) explains the indexes, constraints and future entities.
+
+## Start locally
+
+Use Docker Desktop with Linux containers on Windows, or Docker Engine with the Compose plugin on Linux. Run from the repository root. Host development and tests also require Node 26 and pnpm 11.25.0. The tested Node patch is 26.15.1.
+
+```powershell
+git clone https://github.com/singhpratham586/RootVector.git
+Set-Location RootVector
+Copy-Item .env.example .env
+```
+
+On Linux use `cd RootVector` and `cp .env.example .env` after cloning. Preserve any existing local environment file. Choose one private URL-safe password consisting of letters and digits and replace every `replace_with_local_value` in your local copy. The published ports must be free.
+
+### Option A · Host API with databases in Docker
+
+```powershell
+node --version
+pnpm --version
+pnpm install --frozen-lockfile
+docker compose up -d --wait postgres redis
+pnpm db:generate
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
+
+The seed is optional. It creates three simulated projects, ten incidents and related evidence and audit entries using stable IDs. Repeating it preserves existing rows. `pnpm dev` compiles and starts the server. Restart it after changes. Use Ctrl+C to stop the API and `docker compose stop` to stop the containers.
+
+### Option B · Run all three services in Docker
+
+Stop any host API using the same port first.
+
+```powershell
+docker compose config --quiet
+docker compose up -d --build --wait
+docker compose ps
+docker compose logs --tail 50 api
+```
+
+After the database services are healthy, the API container applies pending migrations and starts as the unprivileged Node user. Seed explicitly with `docker compose exec api pnpm db:seed` if desired. Stop with `docker compose stop`. The named volumes persist. The full container startup still needs verification on an accessible Docker engine. See [Day 1 results](docs/daily-progress/day-01.md).
+
+### Environment
+
+| Setting             | Local behavior                                                                                                                                 |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`          | Use `development`. The seed CLI rejects production and unknown modes.                                                                          |
+| `PORT`              | Defaults in the example to 3000. Compose maps this host port to 3000 in the API container.                                                     |
+| `POSTGRES_PASSWORD` | Local database initialization secret. Match it in both URLs. Editing it later does not rotate an existing volume's credentials.                |
+| `DATABASE_URL`      | Local PostgreSQL URL targeting `rootvector` on 127.0.0.1 port 5432.                                                                            |
+| `TEST_DATABASE_URL` | Separate loopback database `rootvector_test`, without URL options. Required only for integration tests.                                        |
+| `REDIS_URL`         | Local Redis URL on 127.0.0.1 port 6379.                                                                                                        |
+| `LOG_LEVEL`         | Pino threshold, typically `info`. Use `debug` for local diagnostics.                                                                           |
+| `CORS_ORIGIN`       | One exact HTTP or HTTPS browser origin, without a trailing slash.                                                                              |
+| `BIND_HOST`         | Host default is 127.0.0.1. Leave it unset. Compose listens on all interfaces **inside** the API container and publishes only on host loopback. |
+
+A container's localhost refers to itself. The containerized API uses the private Compose network and service names `postgres` and `redis`. A host process reaches the same services through the published loopback ports. No external account or API token is required.
+
+## Use the API
+
+Open [Swagger UI](http://127.0.0.1:3000/docs) or [OpenAPI JSON](http://127.0.0.1:3000/docs-json). The following routes are relative to `http://127.0.0.1:3000/api/v1`.
+
+| Method and path                | Behavior                                                                                      |
+| ------------------------------ | --------------------------------------------------------------------------------------------- |
+| `GET /health/live`             | Process response                                                                              |
+| `GET /health/ready`            | Reads the incident table and pings Redis, returns 503 if unavailable                          |
+| `POST /projects`               | Create a project                                                                              |
+| `GET /projects`                | Page through projects                                                                         |
+| `GET /projects/:id`            | Retrieve a project                                                                            |
+| `POST /incidents`              | Create a manual incident in DETECTED and record its audit event                               |
+| `GET /incidents`               | Filter by `projectId`, `severity`, `status`. Use `sort=asc` or `sort=desc` for detection time |
+| `GET /incidents/:id`           | Retrieve the current incident                                                                 |
+| `PATCH /incidents/:id/status`  | Request a permitted transition                                                                |
+| `POST /incidents/:id/evidence` | Append an observation and record its audit event                                              |
+| `GET /incidents/:id/evidence`  | Read evidence, newest observation first                                                       |
+| `GET /incidents/:id/audit`     | Read audit history, oldest first                                                              |
+
+Lists return `{items, page, limit, total}`. Defaults are `page=1` and `limit=20`, with a maximum of 100 items per page. Detection order defaults to descending. The UUID breaks timestamp ties. Timestamps sent by clients require a UTC offset or Z.
+
+```mermaid
+stateDiagram-v2
+    [*] --> DETECTED
+    DETECTED --> INVESTIGATING
+    INVESTIGATING --> AWAITING_REVIEW
+    AWAITING_REVIEW --> INVESTIGATING
+    AWAITING_REVIEW --> RESOLVED
+    RESOLVED --> CLOSED
+```
+
+Only the five arrows between named states are valid updates. Review may request further investigation. Resolution records `resolvedAt`, closure preserves it and CLOSED is terminal. Skipping a state, repeating it or losing a competing write returns 409. Refresh the incident before deciding what to do next.
+
+### Try one investigation in PowerShell
+
+```powershell
+$api = 'http://127.0.0.1:3000/api/v1'
+Invoke-RestMethod "$api/health/ready"
+$project = Invoke-RestMethod "$api/projects" -Method Post -ContentType 'application/json' -Body '{"name":"Checkout"}'
+$report = @{projectId=$project.id; title='Pool exhausted'; severity='SEV2'} | ConvertTo-Json
+$incident = Invoke-RestMethod "$api/incidents" -Method Post -ContentType 'application/json' -Body $report
+$url = "$api/incidents/$($incident.id)"
+Invoke-RestMethod "$url/status" -Method Patch -ContentType 'application/json' -Body '{"status":"INVESTIGATING"}'
+$sample = '{"type":"LOG","source":"checkout","title":"Pool wait","content":"Simulated wait exceeded 2 seconds"}'
+Invoke-RestMethod "$url/evidence" -Method Post -ContentType 'application/json' -Body $sample
+(Invoke-RestMethod "$url/audit").items
+```
+
+On Linux, query with curl or use Swagger to run the same writes.
+
+```sh
+curl -fsS http://127.0.0.1:3000/api/v1/health/ready
+curl -fsS -H 'Content-Type: application/json' -d '{"name":"Checkout"}' http://127.0.0.1:3000/api/v1/projects
+curl -fsS 'http://127.0.0.1:3000/api/v1/incidents?severity=SEV2&sort=desc&limit=5'
+```
+
+Expect 201 for creation and 200 for reads and updates. A malformed UUID or invalid DTO gives 400, a missing record gives 404. Errors contain `statusCode`, `code`, `message`, `requestId` and `timestamp`. Use the response's `x-request-id` to find the log. A UUID in `x-correlation-id` groups related attempts.
+
+## Verify changes
+
+After installing dependencies, generating the client and starting the two database containers, run these commands from the root.
+
+```powershell
+pnpm db:validate
+pnpm db:status
+pnpm typecheck
+pnpm lint
+pnpm format:check
+pnpm test
+pnpm test:integration
+pnpm build
+docker compose config --quiet
+```
+
+Integration setup checks the test URL, creates `rootvector_test` if absent and applies migrations there. The local role needs database creation rights on first use. Tests retain their records and never truncate a database. The Redis check only sends a connectivity probe. Jest uses Node's experimental VM modules for Nest's ESM packages. See [CONTRIBUTING](CONTRIBUTING.md) for the change workflow.
+
+## Security and limits
+
+- **Local development only.** No authentication, authorization or tenant isolation exists. Never publish this API or its Swagger UI to the internet. CORS is a browser policy. It cannot authenticate callers.
+- Never include secrets in evidence or metadata. The API stores these fields as submitted. Logs omit request payloads, authorization and query data. Audit actor classification is chosen by the server. USER with a null ID represents an anonymous local action.
+- There are no delete routes. Foreign keys protect parent history. A privileged SQL user can still edit records. Audit history has no tamper-proof storage guarantee.
+- Pagination uses offsets. A changing dataset can shift entries between requests. A very large dataset may need cursor pagination.
+- Future model output will be advisory. The model must have no infrastructure credentials, shell, write access, deployment tools or authority to approve recommendations. See [decision 004](docs/decisions/004-zero-ai-execution-authority.md).
+
+## Roadmap
+
+| Day | Scope                                                                      | State                                                                     |
+| --- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 1   | Backend architecture, infrastructure configuration and incident management | Implemented locally, [verification limits](docs/daily-progress/day-01.md) |
+| 2   | GitLab REST, authenticated webhooks, event ingestion and idempotency       | Planned                                                                   |
+| 3   | Simulation, telemetry, queues, workers and correlation                     | Planned                                                                   |
+| 4   | Bounded Gemini investigation and evidence grounding                        | Planned                                                                   |
+| 5   | Runtime guard, human approval and reliability evaluations                  | Planned                                                                   |
+| 6   | Vue dashboard, SSE and investigation views                                 | Planned                                                                   |
+| 7   | End-to-end verification, CI/CD, deployment, benchmarks and release         | Planned                                                                   |

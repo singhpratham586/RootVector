@@ -12,7 +12,9 @@ const environment = z.object({
   ),
   REDIS_URL: connectionUrl(/^rediss?$/),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']),
-  CORS_ORIGIN: z.url({ protocol: /^https?$/ }).refine((value) => URL.parse(value)?.origin === value),
+  CORS_ORIGIN: z
+    .url({ protocol: /^https?$/ })
+    .refine((value) => URL.parse(value)?.origin === value),
 });
 
 export function validateEnv(input: NodeJS.ProcessEnv) {

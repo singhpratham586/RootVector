@@ -1,0 +1,107 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum IncidentSeverity {
+  SEV1
+  SEV2
+  SEV3
+  SEV4
+}
+
+enum IncidentStatus {
+  DETECTED
+  INVESTIGATING
+  AWAITING_REVIEW
+  RESOLVED
+  CLOSED
+}
+
+enum IncidentSource {
+  MANUAL
+  GITLAB
+  APPLICATION
+  SIMULATOR
+}
+
+enum EvidenceType {
+  LOG
+  METRIC
+  DEPLOYMENT
+  COMMIT
+  PIPELINE
+  CONFIGURATION
+  OTHER
+}
+
+enum AuditActorType {
+  SYSTEM
+  USER
+  AGENT
+}
+
+model Project {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String     @db.VarChar(120)
+  description String?
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
+  incidents   Incident[]
+}
+
+// The SQL migration also checks that only resolved or closed rows have a resolution timestamp.
+model Incident {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId   String           @db.Uuid
+  project     Project          @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  title       String           @db.VarChar(200)
+  description String?
+  severity    IncidentSeverity
+  status      IncidentStatus   @default(DETECTED)
+  source      IncidentSource   @default(MANUAL)
+  detectedAt  DateTime         @default(now()) @db.Timestamptz(3)
+  resolvedAt  DateTime?        @db.Timestamptz(3)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+  evidence    Evidence[]
+  auditLogs   AuditLog[]
+
+  @@index([detectedAt, id])
+  @@index([projectId, detectedAt, id])
+}
+
+model Evidence {
+  id                String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  incidentId        String       @db.Uuid
+  incident          Incident     @relation(fields: [incidentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  type              EvidenceType
+  title             String       @db.VarChar(200)
+  content           String
+  source            String       @db.VarChar(120)
+  externalReference String?      @db.VarChar(500)
+  metadata          Json?        @db.JsonB
+  observedAt        DateTime     @default(now()) @db.Timestamptz(3)
+  createdAt         DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([incidentId, observedAt, id])
+}
+
+model AuditLog {
+  id         String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  incidentId String         @db.Uuid
+  incident   Incident       @relation(fields: [incidentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  action     String         @db.VarChar(80)
+  actorType  AuditActorType
+  actorId    String?        @db.VarChar(120)
+  metadata   Json?          @db.JsonB
+  createdAt  DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@index([incidentId, createdAt, id])
+}

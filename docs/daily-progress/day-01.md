@@ -42,6 +42,12 @@ The test run used Node 26.15.1, pnpm 11.25.0, PostgreSQL 18.7 and Garnet on loop
 
 **Total** · 18 unit tests and 35 integration tests passed. The two integration suites exercise the HTTP and reliability rows together. Counts are per test, including parameterized cases. The tests do not establish production capacity, security certification or availability.
 
+## Follow-up with real Redis
+
+The same 18 unit and 35 integration tests passed again with Docker Desktop providing Redis 7.4.11 and a separate Windows PostgreSQL 18.7 test cluster. The Redis client received PONG. A separate exercise against the compiled host API called all twelve routes and verified the final CLOSED status and resolution timestamp directly in the test database. These are repeat checks, so the suite count remains 53.
+
+Another Compose project occupied the standard database ports. The host port settings now let RootVector use 15432 for PostgreSQL and 16379 for Redis while retaining 5432 and 6379 inside the containers. Both default and alternate Compose configurations validated. The full stack with the pinned Redis 8.12.2 image still requires a Docker engine run.
+
 ## Before Day 2
 
 On a Docker-capable machine, run the [full stack](../../README.md#option-b--run-all-three-services-in-docker), check readiness and rerun the integration suite against the published local database and Redis ports. Keep this milestone local. Prepare a disposable GitLab project, identify required read permissions and supported event IDs, and design verified webhook and duplicate handling before accepting external events. No integration secret or external service is needed to use Day 1.

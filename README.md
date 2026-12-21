@@ -97,6 +97,8 @@ After the database services are healthy, the API container applies pending migra
 
 A container's localhost refers to itself. The containerized API uses the private Compose network and service names `postgres` and `redis`. A host process reaches the same services through the published loopback ports. No external account or API token is required.
 
+If another project already occupies 5432 or 6379, leave it running. Set `POSTGRES_HOST_PORT=15432` and `REDIS_HOST_PORT=16379` in your local `.env` if those ports are free. Match the PostgreSQL port in both `DATABASE_URL` and `TEST_DATABASE_URL`, and the Redis port in `REDIS_URL`. The container ports stay at 5432 and 6379. Verify the mappings with `docker compose port postgres 5432` and `docker compose port redis 6379`.
+
 ## Use the API
 
 Open [Swagger UI](http://127.0.0.1:3000/docs) or [OpenAPI JSON](http://127.0.0.1:3000/docs-json). The following routes are relative to `http://127.0.0.1:3000/api/v1`.

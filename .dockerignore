@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/coverage
+**/.env*
+**/*.log
+**/*.key
+**/*.pem
+.git
+docs
+.pnpm-store
+apps/api/src/generated
+apps/api/test

@@ -1,0 +1,31 @@
+{
+  "name": "rootvector",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=26.0.0 <27"
+  },
+  "scripts": {
+    "build": "pnpm --filter @rootvector/api run build",
+    "dev": "pnpm --filter @rootvector/api run dev",
+    "start": "pnpm --filter @rootvector/api run start",
+    "typecheck": "pnpm --filter @rootvector/api run typecheck",
+    "test": "pnpm --filter @rootvector/api run test",
+    "test:integration": "pnpm --filter @rootvector/api run test:integration",
+    "db:generate": "pnpm --filter @rootvector/api run db:generate",
+    "db:migrate": "pnpm --filter @rootvector/api run db:migrate",
+    "db:status": "pnpm --filter @rootvector/api run db:status",
+    "db:seed": "pnpm --filter @rootvector/api run db:seed",
+    "db:validate": "pnpm --filter @rootvector/api run db:validate",
+    "lint": "eslint apps/api",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0"
+  }
+}

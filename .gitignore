@@ -1,0 +1,16 @@
+node_modules/
+.pnpm-store/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.log
+*.pem
+*.key
+apps/api/src/generated/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -52,6 +52,12 @@ enum GitLabEventKind {
   JOB
 }
 
+enum CorrelationStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
 model Project {
   id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name         String        @db.VarChar(120)
@@ -81,6 +87,7 @@ model GitLabEvent {
   sha             String          @db.VarChar(64)
   signedAt        DateTime        @db.Timestamptz(3)
   receivedAt      DateTime        @default(now()) @db.Timestamptz(3)
+  evidence        Evidence[]
 
   @@unique([gitlabOrigin, gitlabProjectId, deliveryId], name: "delivery", map: "GitLabEvent_delivery_key")
   @@index([projectId, receivedAt, id])
@@ -88,20 +95,21 @@ model GitLabEvent {
 
 // The SQL migration also checks that only resolved or closed rows have a resolution timestamp.
 model Incident {
-  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  projectId   String           @db.Uuid
-  project     Project          @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  title       String           @db.VarChar(200)
-  description String?
-  severity    IncidentSeverity
-  status      IncidentStatus   @default(DETECTED)
-  source      IncidentSource   @default(MANUAL)
-  detectedAt  DateTime         @default(now()) @db.Timestamptz(3)
-  resolvedAt  DateTime?        @db.Timestamptz(3)
-  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
-  evidence    Evidence[]
-  auditLogs   AuditLog[]
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId    String           @db.Uuid
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  title        String           @db.VarChar(200)
+  description  String?
+  severity     IncidentSeverity
+  status       IncidentStatus   @default(DETECTED)
+  source       IncidentSource   @default(MANUAL)
+  detectedAt   DateTime         @default(now()) @db.Timestamptz(3)
+  resolvedAt   DateTime?        @db.Timestamptz(3)
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @db.Timestamptz(3)
+  evidence     Evidence[]
+  auditLogs    AuditLog[]
+  correlations CorrelationRun[]
 
   @@index([detectedAt, id])
   @@index([projectId, detectedAt, id])
@@ -111,6 +119,8 @@ model Evidence {
   id                String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   incidentId        String       @db.Uuid
   incident          Incident     @relation(fields: [incidentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  gitLabEventId     String?      @db.Uuid
+  gitLabEvent       GitLabEvent? @relation(fields: [gitLabEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   type              EvidenceType
   title             String       @db.VarChar(200)
   content           String
@@ -120,7 +130,25 @@ model Evidence {
   observedAt        DateTime     @default(now()) @db.Timestamptz(3)
   createdAt         DateTime     @default(now()) @db.Timestamptz(3)
 
+  @@unique([incidentId, gitLabEventId])
   @@index([incidentId, observedAt, id])
+  @@index([gitLabEventId])
+}
+
+// The pending row doubles as a transactional outbox. Redis only needs the run ID.
+model CorrelationRun {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  incidentId     String            @db.Uuid
+  incident       Incident          @relation(fields: [incidentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  correlationId  String            @db.Uuid
+  status         CorrelationStatus @default(PENDING)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  nextDispatchAt DateTime          @default(now()) @db.Timestamptz(3)
+  finishedAt     DateTime?         @db.Timestamptz(3)
+  report         Json?             @db.JsonB
+
+  @@index([status, nextDispatchAt, id])
+  @@index([incidentId, createdAt, id])
 }
 
 model AuditLog {

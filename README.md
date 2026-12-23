@@ -4,13 +4,13 @@
 
 RootVector is a local incident management API. Start with a failing service, record what happened, attach observations and follow the decisions that changed its status.
 
-**Day 1 of 7** · Backend foundation · [Verification report](docs/daily-progress/day-01.md) · [Architecture walkthrough](docs/architecture/backend-walkthrough.md) · [Practice guide](docs/research/day-01-practice.md)
+**Day 2 of 7** · [GitLab setup](docs/architecture/gitlab-integration.md) · [Verification report](docs/daily-progress/day-02.md) · [How retries work](docs/research/day-02-gitlab.md) · [Backend walkthrough](docs/architecture/backend-walkthrough.md) · [Practice guide](docs/research/day-01-practice.md)
 
 ## Why keep a separate incident history?
 
 A spike in checkout timeouts might follow a deployment, a configuration change or an upstream outage. Observations often live in separate consoles and chat threads. A timeline needs to distinguish the moment a metric changed from the moment someone attached it to the investigation.
 
-RootVector stores evidence and audit events separately. The longer-term goal is to correlate delivery events and application signals, then propose hypotheses with inspectable evidence and independent scores. Today a person supplies observations and moves the incident through review. GitLab ingestion, model-based investigation, scoring and automated remediation are absent.
+RootVector stores incident evidence, audit entries and GitLab deliveries separately. A failed pipeline is a useful clue. By itself it cannot establish that customers saw an outage. A person decides which observations belong in an incident and moves it through review. Automated correlation, model-based investigation and scoring are planned.
 
 ## What works
 
@@ -19,6 +19,8 @@ RootVector stores evidence and audit events separately. The longer-term goal is 
 - Enforce five status transitions and record successful writes atomically. Concurrent decisions use conditional database writes.
 - Check the process and dependencies independently. Trace requests with structured logs and request IDs.
 - Explore an OpenAPI contract, load simulated incidents and run tests against a separate database.
+- Read one linked GitLab project's details, pipelines and jobs on demand.
+- Verify signed pipeline and job webhooks. Store one observation per delivery ID and browse its history separately from incidents.
 
 ```mermaid
 flowchart LR
@@ -28,6 +30,8 @@ flowchart LR
         HTTP --> Incidents
         HTTP --> Evidence
         HTTP --> Health
+        HTTP --> Integration[GitLab integration]
+        Integration --> DB
         Projects --> DB[Prisma and pg]
         Incidents --> DB
         Evidence --> DB
@@ -35,11 +39,13 @@ flowchart LR
     end
     DB --> PG[(PostgreSQL)]
     Health -->|PING| Redis[(Redis)]
+    Integration -->|Read via REST| Remote[GitLab]
+    Remote -->|Signed webhooks| API
 ```
 
 The pnpm workspace contains one strict TypeScript backend. It uses Node.js 26 LTS, NestJS 12, Prisma 7, PostgreSQL 18, Redis 8, Zod, Pino and Swagger. Docker Compose manages the local stack. Jest and Supertest cover behavior, with ESLint and Prettier for code checks. See the [version research](docs/research/day-01-backend-foundations.md).
 
-A **Project** owns many **Incidents**. Each incident owns **Evidence** and **AuditLog** entries. UUID keys, restricted foreign keys and timezone-aware timestamps preserve those links. The [database guide](docs/architecture/database-design.md) explains the indexes, constraints and future entities.
+A **Project** owns **Incidents** and **GitLabEvent** rows. Each incident owns **Evidence** and **AuditLog** entries. UUID keys, restricted foreign keys and timezone-aware timestamps preserve those links. The [database guide](docs/architecture/database-design.md) explains the indexes, constraints and future entities.
 
 ## Start locally
 
@@ -83,17 +89,21 @@ After the database services are healthy, the API container applies pending migra
 
 ### Environment
 
-| Setting             | Local behavior                                                                                                                                 |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`          | Use `development`. The seed CLI rejects production and unknown modes.                                                                          |
-| `PORT`              | Defaults in the example to 3000. Compose maps this host port to 3000 in the API container.                                                     |
-| `POSTGRES_PASSWORD` | Local database initialization secret. Match it in both URLs. Editing it later does not rotate an existing volume's credentials.                |
-| `DATABASE_URL`      | Local PostgreSQL URL targeting `rootvector` on 127.0.0.1 port 5432.                                                                            |
-| `TEST_DATABASE_URL` | Separate loopback database `rootvector_test`, without URL options. Required only for integration tests.                                        |
-| `REDIS_URL`         | Local Redis URL on 127.0.0.1 port 6379.                                                                                                        |
-| `LOG_LEVEL`         | Pino threshold, typically `info`. Use `debug` for local diagnostics.                                                                           |
-| `CORS_ORIGIN`       | One exact HTTP or HTTPS browser origin, without a trailing slash.                                                                              |
-| `BIND_HOST`         | Host default is 127.0.0.1. Leave it unset. Compose listens on all interfaces **inside** the API container and publishes only on host loopback. |
+| Setting                                           | Local behavior                                                                                                                                 |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                        | Use `development`. The seed CLI rejects production and unknown modes.                                                                          |
+| `PORT`                                            | Defaults in the example to 3000. Compose maps this host port to 3000 in the API container.                                                     |
+| `POSTGRES_PASSWORD`                               | Local database initialization secret. Match it in both URLs. Editing it later does not rotate an existing volume's credentials.                |
+| `DATABASE_URL`                                    | Local PostgreSQL URL targeting `rootvector` on 127.0.0.1 port 5432.                                                                            |
+| `TEST_DATABASE_URL`                               | Separate loopback database `rootvector_test`, without URL options. Required only for integration tests.                                        |
+| `REDIS_URL`                                       | Local Redis URL on 127.0.0.1 port 6379.                                                                                                        |
+| `LOG_LEVEL`                                       | Pino threshold, typically `info`. Use `debug` for local diagnostics.                                                                           |
+| `CORS_ORIGIN`                                     | One exact HTTP or HTTPS browser origin, without a trailing slash.                                                                              |
+| `BIND_HOST`                                       | Host default is 127.0.0.1. Leave it unset. Compose listens on all interfaces **inside** the API container and publishes only on host loopback. |
+| `GITLAB_BASE_URL`                                 | Trusted HTTPS origin, default `https://gitlab.com`.                                                                                            |
+| `GITLAB_LOCAL_PROJECT_ID` and `GITLAB_PROJECT_ID` | Pair an existing RootVector UUID with a numeric GitLab project ID. Leave both blank to disable the integration.                                |
+| `GITLAB_ACCESS_TOKEN`                             | Optional for REST. Use a project token with `read_api` for private reads.                                                                      |
+| `GITLAB_WEBHOOK_SIGNING_TOKEN`                    | Optional GitLab signing token. The receiver stays disabled without it.                                                                         |
 
 A container's localhost refers to itself. The containerized API uses the private Compose network and service names `postgres` and `redis`. A host process reaches the same services through the published loopback ports. No external account or API token is required.
 
@@ -103,22 +113,29 @@ If another project already occupies 5432 or 6379, leave it running. Set `POSTGRE
 
 Open [Swagger UI](http://127.0.0.1:3000/docs) or [OpenAPI JSON](http://127.0.0.1:3000/docs-json). The following routes are relative to `http://127.0.0.1:3000/api/v1`.
 
-| Method and path                | Behavior                                                                                      |
-| ------------------------------ | --------------------------------------------------------------------------------------------- |
-| `GET /health/live`             | Process response                                                                              |
-| `GET /health/ready`            | Reads the incident table and pings Redis, returns 503 if unavailable                          |
-| `POST /projects`               | Create a project                                                                              |
-| `GET /projects`                | Page through projects                                                                         |
-| `GET /projects/:id`            | Retrieve a project                                                                            |
-| `POST /incidents`              | Create a manual incident in DETECTED and record its audit event                               |
-| `GET /incidents`               | Filter by `projectId`, `severity`, `status`. Use `sort=asc` or `sort=desc` for detection time |
-| `GET /incidents/:id`           | Retrieve the current incident                                                                 |
-| `PATCH /incidents/:id/status`  | Request a permitted transition                                                                |
-| `POST /incidents/:id/evidence` | Append an observation and record its audit event                                              |
-| `GET /incidents/:id/evidence`  | Read evidence, newest observation first                                                       |
-| `GET /incidents/:id/audit`     | Read audit history, oldest first                                                              |
+| Method and path                                       | Behavior                                                                                      |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `GET /health/live`                                    | Process response                                                                              |
+| `GET /health/ready`                                   | Check the incident and GitLab event tables and ping Redis. Returns 503 if unavailable         |
+| `POST /projects`                                      | Create a project                                                                              |
+| `GET /projects`                                       | Page through projects                                                                         |
+| `GET /projects/:id`                                   | Retrieve a project                                                                            |
+| `POST /incidents`                                     | Create a manual incident in DETECTED and record its audit event                               |
+| `GET /incidents`                                      | Filter by `projectId`, `severity`, `status`. Use `sort=asc` or `sort=desc` for detection time |
+| `GET /incidents/:id`                                  | Retrieve the current incident                                                                 |
+| `PATCH /incidents/:id/status`                         | Request a permitted transition                                                                |
+| `POST /incidents/:id/evidence`                        | Append an observation and record its audit event                                              |
+| `GET /incidents/:id/evidence`                         | Read evidence, newest observation first                                                       |
+| `GET /incidents/:id/audit`                            | Read audit history, oldest first                                                              |
+| `GET /projects/:id/gitlab/project`                    | Read the linked GitLab project                                                                |
+| `GET /projects/:id/gitlab/pipelines`                  | List pipelines, optionally filtered by `status`                                               |
+| `GET /projects/:id/gitlab/pipelines/:pipelineId/jobs` | List jobs for a pipeline, optionally filtered by `status`                                     |
+| `POST /webhooks/gitlab`                               | Verify a signed delivery and acknowledge new or duplicate events                              |
+| `GET /projects/:id/gitlab/events`                     | List stored events newest receipt first, optionally filtered by `kind=PIPELINE` or `kind=JOB` |
 
-Lists return `{items, page, limit, total}`. Defaults are `page=1` and `limit=20`, with a maximum of 100 items per page. Detection order defaults to descending. The UUID breaks timestamp ties. Timestamps sent by clients require a UTC offset or Z.
+Local lists return `{items, page, limit, total}`. The two live GitLab lists omit `total` because upstream counts can be unavailable. Defaults are `page=1` and `limit=20`, with a maximum of 100 items per page. Detection order defaults to descending. The UUID breaks timestamp ties. Timestamps sent by clients require a UTC offset or Z.
+
+The [GitLab setup guide](docs/architecture/gitlab-integration.md) walks through a public project without credentials. The `:id` path parameter always uses the local project UUID. Live GitLab IDs are numbers. Stored pipeline and job IDs are returned as decimal strings to preserve PostgreSQL bigint values. A REST read does not populate event history.
 
 ```mermaid
 stateDiagram-v2
@@ -177,7 +194,7 @@ Integration setup checks the test URL, creates `rootvector_test` if absent and a
 
 ## Security and limits
 
-- **Local development only.** No authentication, authorization or tenant isolation exists. Never publish this API or its Swagger UI to the internet. CORS is a browser policy. It cannot authenticate callers.
+- **Local development only.** The webhook checks signatures. Other routes lack user authentication, authorization and tenant isolation. Keep the API and Swagger UI private, especially when configuring a private GitLab token. CORS cannot authenticate callers.
 - Never include secrets in evidence or metadata. The API stores these fields as submitted. Logs omit request payloads, authorization and query data. Audit actor classification is chosen by the server. USER with a null ID represents an anonymous local action.
 - There are no delete routes. Foreign keys protect parent history. A privileged SQL user can still edit records. Audit history has no tamper-proof storage guarantee.
 - Pagination uses offsets. A changing dataset can shift entries between requests. A very large dataset may need cursor pagination.
@@ -188,7 +205,7 @@ Integration setup checks the test URL, creates `rootvector_test` if absent and a
 | Day | Scope                                                                      | State                                                                     |
 | --- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | 1   | Backend architecture, infrastructure configuration and incident management | Implemented locally, [verification limits](docs/daily-progress/day-01.md) |
-| 2   | GitLab REST, authenticated webhooks, event ingestion and idempotency       | Planned                                                                   |
+| 2   | GitLab REST, authenticated webhooks, event ingestion and idempotency       | Implemented locally, [verification limits](docs/daily-progress/day-02.md) |
 | 3   | Simulation, telemetry, queues, workers and correlation                     | Planned                                                                   |
 | 4   | Bounded Gemini investigation and evidence grounding                        | Planned                                                                   |
 | 5   | Runtime guard, human approval and reliability evaluations                  | Planned                                                                   |

@@ -1,10 +1,11 @@
-# Incident history in PostgreSQL
+# Incident history and GitLab events in PostgreSQL
 
 A project describes the affected service. An incident records one disruption. Evidence records what someone observed. An audit entry records what the application did. A log excerpt about a timeout belongs in evidence. The fact that someone attached the excerpt belongs in the audit trail.
 
 ```mermaid
 erDiagram
     Project ||--o{ Incident : experiences
+    Project ||--o{ GitLabEvent : receives
     Incident ||--o{ Evidence : collects
     Incident ||--o{ AuditLog : records
 
@@ -14,6 +15,24 @@ erDiagram
         text description
         timestamptz createdAt
         timestamptz updatedAt
+    }
+    GitLabEvent {
+        uuid id PK
+        uuid projectId FK
+        varchar gitlabOrigin
+        bigint gitlabProjectId
+        varchar deliveryId
+        bytea payloadDigest
+        GitLabEventKind kind
+        bigint pipelineId
+        bigint jobId
+        varchar jobName
+        varchar stage
+        varchar status
+        varchar ref
+        varchar sha
+        timestamptz signedAt
+        timestamptz receivedAt
     }
     Incident {
         uuid id PK
@@ -77,15 +96,25 @@ A reviewer can send an investigation back for more evidence. Resolving sets `res
 
 Creation writes the incident and its initial audit event atomically. An evidence insert and its audit entry also share a transaction. For a transition the service reads the state, verifies the edge and updates a row only if its state still matches. Two writers racing from DETECTED cannot both append a successful transition. A transaction failure rolls back both the change and the audit entry. A round trip from INVESTIGATING through review and back can make the same state appear twice. See [ADR 002](../decisions/002-postgresql-and-prisma.md) for the limitation.
 
+## GitLab deliveries
+
+A project can receive a job or pipeline observation before anyone opens an incident. The [event migration](../../apps/api/prisma/migrations/20261223090500_gitlab_events/migration.sql) requires positive numeric IDs and a 32-byte digest. Job rows require an ID, name and stage. Pipeline rows leave those three job fields empty. `signedAt` records the signed delivery attempt and `receivedAt` records database receipt. Neither is a reliable time for the actual status change.
+
+PostgreSQL accepts at most one row for a given GitLab origin, numeric project ID and delivery ID. The [receiver](../../apps/api/src/modules/gitlab/gitlab-events.service.ts) tries the insert first, then checks the existing digest and local project if another insert won. A changed payload or binding returns 409. A later status update with a different delivery ID is a new observation. See [how retries work](../research/day-02-gitlab.md).
+
+Only selected fields and a SHA-256 digest of the original bytes are persisted. The API cannot replay a complete payload from storage. New projects or GitLab origins do not inherit another binding's event history.
+
 ## Query patterns
 
-| Read                   | B-tree keys in order         | Reason                                                     |
-| ---------------------- | ---------------------------- | ---------------------------------------------------------- |
-| Fetch one record       | Each table's primary key     | PostgreSQL creates the unique index automatically.         |
-| Global incident feed   | `detectedAt, id`             | Order newest or oldest first with a stable tie-breaker.    |
-| Incidents in a project | `projectId, detectedAt, id`  | Seek one project before scanning by time.                  |
-| Incident observations  | `incidentId, observedAt, id` | Reconstruct an observation timeline for a single incident. |
-| Incident history       | `incidentId, createdAt, id`  | Read events in recording order for one incident.           |
+| Read                   | B-tree keys in order                        | Reason                                                                        |
+| ---------------------- | ------------------------------------------- | ----------------------------------------------------------------------------- |
+| Fetch one record       | Each table's primary key                    | PostgreSQL creates the unique index automatically.                            |
+| Global incident feed   | `detectedAt, id`                            | Order newest or oldest first with a stable tie-breaker.                       |
+| Incidents in a project | `projectId, detectedAt, id`                 | Seek one project before scanning by time.                                     |
+| Incident observations  | `incidentId, observedAt, id`                | Reconstruct an observation timeline for a single incident.                    |
+| Incident history       | `incidentId, createdAt, id`                 | Read events in recording order for one incident.                              |
+| GitLab delivery        | `gitlabOrigin, gitlabProjectId, deliveryId` | Enforce one row per scoped delivery with a unique index.                      |
+| GitLab event feed      | `projectId, receivedAt, id`                 | Read observations in reverse receipt order and filter on the current binding. |
 
 Each compound index beginning with a foreign key also supports a lookup by that key alone. A project-leading index cannot provide global time order across all projects. PostgreSQL can scan these indexes backward when both ordering fields reverse together. UUIDs break ties reproducibly but cannot recover a causal ordering within one millisecond.
 
@@ -116,7 +145,6 @@ These are planning notes only. There are no corresponding tables or background t
 | Recommendation | Belongs to an investigation. Which proposed remedy was reviewed?                                          |
 | Approval       | Refers to a recommendation and an authenticated human. Who made the decision and when?                    |
 | Deployment     | Belongs to a project. Which revision reached which environment?                                           |
-| PipelineEvent  | Belongs to a project. Which upstream delivery key prevents duplicate ingestion?                           |
 | EvaluationRun  | Groups reproducible checks against fixed investigation cases. Which version and inputs produced a result? |
 
 Relevant PostgreSQL references include [constraints](https://www.postgresql.org/docs/current/ddl-constraints.html), [date and time types](https://www.postgresql.org/docs/current/datatype-datetime.html), [multicolumn indexes](https://www.postgresql.org/docs/current/indexes-multicolumn.html) and [index ordering](https://www.postgresql.org/docs/current/indexes-ordering.html).

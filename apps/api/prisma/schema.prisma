@@ -47,13 +47,43 @@ enum AuditActorType {
   AGENT
 }
 
+enum GitLabEventKind {
+  PIPELINE
+  JOB
+}
+
 model Project {
-  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name        String     @db.VarChar(120)
-  description String?
-  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
-  incidents   Incident[]
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name         String        @db.VarChar(120)
+  description  String?
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  incidents    Incident[]
+  gitLabEvents GitLabEvent[]
+}
+
+// An immutable observation of one signed delivery, not a mutable pipeline snapshot.
+model GitLabEvent {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId       String          @db.Uuid
+  project         Project         @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  gitlabOrigin    String          @db.VarChar(270)
+  gitlabProjectId BigInt
+  deliveryId      String          @db.VarChar(128)
+  payloadDigest   Bytes
+  kind            GitLabEventKind
+  pipelineId      BigInt
+  jobId           BigInt?
+  jobName         String?         @db.VarChar(255)
+  stage           String?         @db.VarChar(255)
+  status          String          @db.VarChar(64)
+  ref             String          @db.VarChar(1024)
+  sha             String          @db.VarChar(64)
+  signedAt        DateTime        @db.Timestamptz(3)
+  receivedAt      DateTime        @default(now()) @db.Timestamptz(3)
+
+  @@unique([gitlabOrigin, gitlabProjectId, deliveryId], name: "delivery", map: "GitLabEvent_delivery_key")
+  @@index([projectId, receivedAt, id])
 }
 
 // The SQL migration also checks that only resolved or closed rows have a resolution timestamp.

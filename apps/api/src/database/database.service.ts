@@ -10,8 +10,11 @@ export class DatabaseService extends PrismaClient implements OnApplicationShutdo
   }
 
   async ping() {
-    // Verify that the incident table is readable, including on an empty database.
-    await this.incident.findFirst({ select: { id: true } });
+    // Check both migrations even on an empty database. Readiness stays local.
+    await Promise.all([
+      this.incident.findFirst({ select: { id: true } }),
+      this.gitLabEvent.findFirst({ select: { id: true } }),
+    ]);
   }
 
   async onApplicationShutdown() {

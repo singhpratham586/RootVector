@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { createLogger } from './common/logging';
 import { configureApp } from './configure-app';
@@ -9,7 +10,11 @@ import { loadEnv } from './config/load-env';
 async function bootstrap() {
   loadEnv();
   validateEnv(process.env);
-  const app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    logger: false,
+    abortOnError: false,
+    rawBody: true,
+  });
   const { PORT, BIND_HOST } = app.get(AppConfig).values;
   const logger = configureApp(app);
   app.enableShutdownHooks();

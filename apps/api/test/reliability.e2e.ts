@@ -67,7 +67,7 @@ describe('Reliability', () => {
     }
   });
 
-  it('serves the Swagger interface and all twelve operations', async () => {
+  it('serves the Swagger interface and all documented operations', async () => {
     await api()
       .get('/docs')
       .expect(200)
@@ -76,13 +76,30 @@ describe('Reliability', () => {
     const endpoints = Object.entries(body.paths).flatMap(([path, actions]) =>
       Object.keys(actions as object).map((method) => method + ' ' + path),
     );
-    expect(endpoints).toHaveLength(12);
+    expect(endpoints).toHaveLength(17);
+    expect(endpoints).toContain('post /api/v1/webhooks/gitlab');
+    expect(endpoints).toContain('get /api/v1/projects/{id}/gitlab/events');
+    expect(endpoints).toContain('get /api/v1/projects/{id}/gitlab/pipelines/{pipelineId}/jobs');
     expect(endpoints).toContain('patch /api/v1/incidents/{id}/status');
   });
 
-  it('reports a successful incident table query and Redis PING', async () => {
+  it('reports successful incident and event table queries and Redis PING', async () => {
     await api().get(live).expect(200, { status: 'ok' });
     await api().get(ready).expect(200, { status: 'ready', postgres: 'up', redis: 'up' });
+  });
+
+  it('fails readiness if the GitLab event table is unavailable', async () => {
+    const probe = jest
+      .spyOn(context.db.gitLabEvent, 'findFirst')
+      .mockRejectedValueOnce(new Error('missing table'));
+    try {
+      const result = await api().get(ready).expect(503);
+      expect(result.body.message).toContain('PostgreSQL');
+      expect(result.text).not.toContain('missing table');
+      await api().get(live).expect(200);
+    } finally {
+      probe.mockRestore();
+    }
   });
 
   it.each(['PostgreSQL', 'Redis'])('reports %s failure without failing liveness', async (name) => {

@@ -41,6 +41,39 @@ it('does not expose connection strings in startup errors', () => {
   );
 });
 
+const mapping = {
+  GITLAB_LOCAL_PROJECT_ID: 'ff490692-7aea-4c49-9a19-57eb0c38b7cb',
+  GITLAB_PROJECT_ID: '278964',
+};
+
+it('accepts empty GitLab options from Compose and a read-only public mapping', () => {
+  const values = validateEnv({
+    ...env,
+    ...mapping,
+    GITLAB_ACCESS_TOKEN: '',
+    GITLAB_WEBHOOK_SIGNING_TOKEN: '',
+  });
+  expect(values.GITLAB_BASE_URL).toBe('https://gitlab.com');
+  expect(values.GITLAB_PROJECT_ID).toBe(278964);
+  expect(values.GITLAB_ACCESS_TOKEN).toBeUndefined();
+  expect(values.GITLAB_WEBHOOK_SIGNING_TOKEN).toBeUndefined();
+});
+
+it.each([
+  { GITLAB_BASE_URL: 'http://gitlab.example' },
+  { GITLAB_BASE_URL: 'https://gitlab.example/api' },
+  { GITLAB_BASE_URL: 'https://name@gitlab.example' },
+  { GITLAB_PROJECT_ID: '9007199254740992' },
+  { GITLAB_PROJECT_ID: '' },
+  { GITLAB_LOCAL_PROJECT_ID: '' },
+  { GITLAB_ACCESS_TOKEN: 'invalid\nvalue' },
+  { GITLAB_WEBHOOK_SIGNING_TOKEN: 'whsec_AA==' },
+])('rejects invalid GitLab settings without printing the values (case %#)', (entry) => {
+  expect(() => validateEnv({ ...env, ...mapping, ...entry })).toThrow(
+    /^Invalid configuration for GITLAB_[A-Z_]+$/,
+  );
+});
+
 it('allows exactly the five lifecycle edges including a return from review', () => {
   const allowed = [
     'DETECTED-INVESTIGATING',
@@ -66,6 +99,10 @@ it('redacts sensitive fields even if added to a structured event', () => {
     POSTGRES_PASSWORD: marker,
     db: { TEST_DATABASE_URL: marker },
     apiKey: marker,
+    GITLAB_ACCESS_TOKEN: marker,
+    gitlab: { GITLAB_WEBHOOK_SIGNING_TOKEN: marker, 'private-token': marker },
+    'webhook-signature': marker,
+    rawBody: marker,
     connection: { DATABASE_URL: marker },
     headers: { authorization: marker },
     body: { evidence: marker },

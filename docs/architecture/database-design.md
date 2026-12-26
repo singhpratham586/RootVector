@@ -9,6 +9,7 @@ erDiagram
     Incident ||--o{ Evidence : collects
     Incident ||--o{ AuditLog : records
     Incident ||--o{ CorrelationRun : requests
+    CorrelationRun ||--o| Investigation : informs
     GitLabEvent |o--o{ Evidence : supplies
 
     Project {
@@ -72,6 +73,19 @@ erDiagram
         timestamptz finishedAt
         jsonb report
     }
+    Investigation {
+        uuid id PK
+        uuid correlationRunId FK, UK
+        uuid correlationId
+        InvestigationStatus status
+        varchar model
+        int policyVersion
+        jsonb context
+        jsonb result
+        varchar failureCode
+        timestamptz createdAt
+        timestamptz finishedAt
+    }
     AuditLog {
         uuid id PK
         uuid incidentId FK
@@ -123,6 +137,14 @@ A [correlation run](../../apps/api/prisma/migrations/20261223093000_correlation_
 
 When the worker imports a verified observation it sets `Evidence.gitLabEventId`. A unique pair of incident ID and event ID prevents duplicate imports into the same incident. Ordinary user observations and simulation data leave the link null. The collector checks the project and GitLab binding before importing. The [worker walkthrough](correlation.md) explains why repeated queue delivery is safe.
 
+## Investigations
+
+The [investigation migration](../../apps/api/prisma/migrations/20261226070000_investigations/migration.sql) makes `correlationRunId` a unique foreign key. The incident is reached through that run. A second incident ID on the investigation could disagree with its parent. A separate `correlationId` traces the HTTP request that won the claim.
+
+The service saves the bounded input snapshot and the request audit entry together. It releases the database transaction before contacting Gemini. Only a RUNNING row can change to a terminal status. A second transaction records the result or failure and a corresponding audit entry. SQL checks restrict the combinations of finish time, model, JSON result and failure code. A local insufficient-evidence decision has no model name.
+
+The JSON context preserves the local mapping between aliases and the original evidence IDs. The result contains validated explanations or an explicit lack of evidence. The application checks these references against the incident and report. The database cannot assert the meaning of the text. See the [investigation workflow](investigations.md).
+
 ## Query patterns
 
 | Read                   | B-tree keys in order                            | Reason                                                                        |
@@ -135,6 +157,7 @@ When the worker imports a verified observation it sets `Evidence.gitLabEventId`.
 | GitLab delivery        | `gitlabOrigin, gitlabProjectId, deliveryId`     | Enforce one row per scoped delivery with a unique index.                      |
 | GitLab event feed      | `projectId, receivedAt, id`                     | Read observations in reverse receipt order and filter on the current binding. |
 | Due correlation work   | `status, nextDispatchAt, id`                    | Claim pending work in order, including expired claims.                        |
+| Investigation claim    | `correlationRunId`                              | Look up the report's existing claim and enforce one investigation per report. |
 | Incident reports       | `incidentId, createdAt, id`                     | Page through an incident's previous requests.                                 |
 | Imported observation   | `incidentId, gitLabEventId` and `gitLabEventId` | Deduplicate imports and support reverse lookups of the event foreign key.     |
 
@@ -168,7 +191,6 @@ The following candidates remain outside the current schema.
 
 | Candidate      | Intended relationship and question                                                                        |
 | -------------- | --------------------------------------------------------------------------------------------------------- |
-| Investigation  | Belongs to an incident. Which specific evidence items supported a hypothesis at that time?                |
 | Recommendation | Belongs to an investigation. Which proposed remedy was reviewed?                                          |
 | Approval       | Refers to a recommendation and an authenticated human. Who made the decision and when?                    |
 | Deployment     | Belongs to a project. Which revision reached which environment?                                           |

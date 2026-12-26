@@ -76,7 +76,13 @@ describe('Reliability', () => {
     const endpoints = Object.entries(body.paths).flatMap(([path, actions]) =>
       Object.keys(actions as object).map((method) => method + ' ' + path),
     );
-    expect(endpoints).toHaveLength(22);
+    expect(endpoints).toHaveLength(26);
+    expect(endpoints).toContain(
+      'get /api/v1/incidents/{id}/correlations/{runId}/investigation-preview',
+    );
+    expect(endpoints).toContain('post /api/v1/incidents/{id}/investigations');
+    expect(endpoints).toContain('get /api/v1/incidents/{id}/investigations');
+    expect(endpoints).toContain('get /api/v1/incidents/{id}/investigations/{investigationId}');
     expect(endpoints).toContain('get /api/v1/metrics');
     expect(endpoints).toContain('post /api/v1/projects/{id}/simulations');
     expect(endpoints).toContain('post /api/v1/incidents/{id}/correlations');

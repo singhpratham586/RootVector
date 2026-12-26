@@ -32,9 +32,9 @@ export function configureApp(
   const document = new DocumentBuilder()
     .setTitle('RootVector')
     .setDescription(
-      'Local incident management, signed GitLab deliveries, simulations and evidence correlation. Only the webhook authenticates requests.',
+      'Local incident management, signed GitLab deliveries, evidence correlation and opt-in investigations. Only the webhook authenticates requests.',
     )
-    .setVersion('1.2')
+    .setVersion('1.3')
     .build();
   SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, document));
   return logger;

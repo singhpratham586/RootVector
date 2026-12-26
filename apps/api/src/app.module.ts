@@ -5,6 +5,7 @@ import { EvidenceModule } from './modules/evidence/evidence.module';
 import { GitLabModule } from './modules/gitlab/gitlab.module';
 import { HealthModule } from './modules/health/health.module';
 import { IncidentsModule } from './modules/incidents/incidents.module';
+import { InvestigationsModule } from './modules/investigations/investigations.module';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { TelemetryModule } from './modules/telemetry/telemetry.module';
 
@@ -16,6 +17,7 @@ import { TelemetryModule } from './modules/telemetry/telemetry.module';
     HealthModule,
     ProjectsModule,
     IncidentsModule,
+    InvestigationsModule,
     EvidenceModule,
     GitLabModule,
   ],

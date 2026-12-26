@@ -8,6 +8,8 @@ erDiagram
     Project ||--o{ GitLabEvent : receives
     Incident ||--o{ Evidence : collects
     Incident ||--o{ AuditLog : records
+    Incident ||--o{ CorrelationRun : requests
+    GitLabEvent |o--o{ Evidence : supplies
 
     Project {
         uuid id PK
@@ -48,6 +50,7 @@ erDiagram
         timestamptz updatedAt
     }
     Evidence {
+        uuid gitLabEventId FK
         uuid id PK
         uuid incidentId FK
         EvidenceType type
@@ -58,6 +61,16 @@ erDiagram
         jsonb metadata
         timestamptz observedAt
         timestamptz createdAt
+    }
+    CorrelationRun {
+        uuid id PK
+        uuid incidentId FK
+        uuid correlationId
+        CorrelationStatus status
+        timestamptz createdAt
+        timestamptz nextDispatchAt
+        timestamptz finishedAt
+        jsonb report
     }
     AuditLog {
         uuid id PK
@@ -104,17 +117,26 @@ PostgreSQL accepts at most one row for a given GitLab origin, numeric project ID
 
 Only selected fields and a SHA-256 digest of the original bytes are persisted. The API cannot replay a complete payload from storage. New projects or GitLab origins do not inherit another binding's event history.
 
+## Correlation runs and collected evidence
+
+A [correlation run](../../apps/api/prisma/migrations/20261223093000_correlation_runs/migration.sql) starts as PENDING. That row also records work due for dispatch. A completed run must have a finish time and a JSON report. A failed run has a finish time and no report. Only pending runs lack a finish time. The report records a bounded snapshot of input IDs, matches, the new import count and whether the selection reached a limit. The JSON references rely on append-only application behavior. PostgreSQL does not enforce foreign keys inside JSON.
+
+When the worker imports a verified observation it sets `Evidence.gitLabEventId`. A unique pair of incident ID and event ID prevents duplicate imports into the same incident. Ordinary user observations and simulation data leave the link null. The collector checks the project and GitLab binding before importing. The [worker walkthrough](correlation.md) explains why repeated queue delivery is safe.
+
 ## Query patterns
 
-| Read                   | B-tree keys in order                        | Reason                                                                        |
-| ---------------------- | ------------------------------------------- | ----------------------------------------------------------------------------- |
-| Fetch one record       | Each table's primary key                    | PostgreSQL creates the unique index automatically.                            |
-| Global incident feed   | `detectedAt, id`                            | Order newest or oldest first with a stable tie-breaker.                       |
-| Incidents in a project | `projectId, detectedAt, id`                 | Seek one project before scanning by time.                                     |
-| Incident observations  | `incidentId, observedAt, id`                | Reconstruct an observation timeline for a single incident.                    |
-| Incident history       | `incidentId, createdAt, id`                 | Read events in recording order for one incident.                              |
-| GitLab delivery        | `gitlabOrigin, gitlabProjectId, deliveryId` | Enforce one row per scoped delivery with a unique index.                      |
-| GitLab event feed      | `projectId, receivedAt, id`                 | Read observations in reverse receipt order and filter on the current binding. |
+| Read                   | B-tree keys in order                            | Reason                                                                        |
+| ---------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| Fetch one record       | Each table's primary key                        | PostgreSQL creates the unique index automatically.                            |
+| Global incident feed   | `detectedAt, id`                                | Order newest or oldest first with a stable tie-breaker.                       |
+| Incidents in a project | `projectId, detectedAt, id`                     | Seek one project before scanning by time.                                     |
+| Incident observations  | `incidentId, observedAt, id`                    | Reconstruct an observation timeline for a single incident.                    |
+| Incident history       | `incidentId, createdAt, id`                     | Read events in recording order for one incident.                              |
+| GitLab delivery        | `gitlabOrigin, gitlabProjectId, deliveryId`     | Enforce one row per scoped delivery with a unique index.                      |
+| GitLab event feed      | `projectId, receivedAt, id`                     | Read observations in reverse receipt order and filter on the current binding. |
+| Due correlation work   | `status, nextDispatchAt, id`                    | Claim pending work in order, including expired claims.                        |
+| Incident reports       | `incidentId, createdAt, id`                     | Page through an incident's previous requests.                                 |
+| Imported observation   | `incidentId, gitLabEventId` and `gitLabEventId` | Deduplicate imports and support reverse lookups of the event foreign key.     |
 
 Each compound index beginning with a foreign key also supports a lookup by that key alone. A project-leading index cannot provide global time order across all projects. PostgreSQL can scan these indexes backward when both ordering fields reverse together. UUIDs break ties reproducibly but cannot recover a causal ordering within one millisecond.
 
@@ -131,13 +153,18 @@ SELECT p.name, i.status, count(*) AS incidents
 FROM "Incident" AS i
 JOIN "Project" AS p ON p.id = i."projectId"
 WHERE i.source = 'SIMULATOR'
+  AND EXISTS (
+    SELECT 1 FROM "AuditLog" AS seed
+    WHERE seed."incidentId" = i.id AND seed.action = 'INCIDENT_CREATED'
+      AND seed."actorId" = 'local-simulator'
+  )
 GROUP BY p.name, i.status
 ORDER BY p.name, i.status;
 ```
 
 ## Future relationships
 
-These are planning notes only. There are no corresponding tables or background tasks today.
+The following candidates remain outside the current schema.
 
 | Candidate      | Intended relationship and question                                                                        |
 | -------------- | --------------------------------------------------------------------------------------------------------- |

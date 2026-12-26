@@ -4,7 +4,9 @@
 
 RootVector connects deployments, pipeline failures and service signals in an incident timeline. Inspect the evidence behind a hypothesis, find gaps and record a human decision.
 
-**Day 6 of 7** · [Dashboard guide](docs/daily-progress/day-06.md) · [Review a recommendation](docs/architecture/review.md) · [Evaluation results](docs/research/day-05-evaluation.md) · [GitLab setup](docs/architecture/gitlab-integration.md)
+[**Open the live demo**](https://rootvector-pqge.onrender.com) · [Dashboard guide](docs/daily-progress/day-06.md) · [Evaluation results](docs/research/day-05-evaluation.md) · [Release verification](docs/daily-progress/day-07.md) · [Deployment](docs/architecture/deployment.md)
+
+Choose **Checkout errors after a release**, select the release marker and follow citations E2 and E4 to the error spike. The public examples use synthetic data and hand-written hypotheses. Private workspaces require separate operator and reviewer credentials. The free host can take a minute to wake up. The demo database is scheduled to expire on 25 January 2027.
 
 ## Why keep a separate incident history?
 
@@ -28,7 +30,7 @@ RootVector stores incident evidence, audit entries and GitLab deliveries separat
 
 ```mermaid
 flowchart LR
-    Client[Local client or Swagger UI] -->|HTTP| API
+    Client[Vue workspace or API client] -->|HTTP and SSE| API
     subgraph API[NestJS process]
         HTTP[Logging and validation] --> Projects
         HTTP --> Incidents
@@ -239,7 +241,7 @@ Integration setup checks the test URL, creates `rootvector_test` if absent and a
 - Pagination uses offsets. A changing dataset can shift entries between requests. A very large dataset may need cursor pagination.
 - Model output is advisory. The model receives no execution tools, credentials or approval capabilities. Only selected structured facts leave the application. Use a dedicated private project for provider tests. See [decision 004](docs/decisions/004-zero-ai-execution-authority.md).
 
-## Roadmap
+## Milestones
 
 | Day | Scope                                                                      | State                                                                     |
 | --- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -249,4 +251,4 @@ Integration setup checks the test URL, creates `rootvector_test` if absent and a
 | 4   | Bounded Gemini investigation and evidence grounding                        | Implemented locally, [verification limits](docs/daily-progress/day-04.md) |
 | 5   | Runtime guard, human approval and reliability evaluations                  | [Implemented and measured](docs/daily-progress/day-05.md)                 |
 | 6   | Vue dashboard, streaming and investigation visualization                   | [Implemented and tested](docs/daily-progress/day-06.md)                   |
-| 7   | End-to-end verification, CI/CD, deployment, benchmarks and release         | Planned                                                                   |
+| 7   | CI, deployment, benchmarks and release                                     | [v0.1.0 verification](docs/daily-progress/day-07.md)                      |

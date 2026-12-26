@@ -13,6 +13,9 @@ export async function setup(unavailablePort?: number, overrides: NodeJS.ProcessE
   const values = validateEnv({
     ...process.env,
     CORRELATION_WORKER_ENABLED: 'false',
+    GEMINI_ENABLED: 'false',
+    GEMINI_API_KEY: undefined,
+    GEMINI_MODEL: undefined,
     GITLAB_BASE_URL: undefined,
     GITLAB_LOCAL_PROJECT_ID: undefined,
     GITLAB_PROJECT_ID: undefined,

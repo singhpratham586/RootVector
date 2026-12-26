@@ -59,8 +59,29 @@ const environment = z
         .regex(/^[!-~]+$/),
     ),
     GITLAB_WEBHOOK_SIGNING_TOKEN: optional(signingToken),
+    GEMINI_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    GEMINI_API_KEY: optional(
+      z
+        .string()
+        .min(20)
+        .max(512)
+        .regex(/^[A-Za-z0-9_.=-]+$/),
+    ),
+    GEMINI_MODEL: z
+      .enum(['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'])
+      .default('gemini-3.1-flash-lite'),
   })
   .superRefine((values, ctx) => {
+    if (values.GEMINI_ENABLED && !values.GEMINI_API_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GEMINI_API_KEY'],
+        message: 'Key required when enabled',
+      });
+    }
     const { GITLAB_LOCAL_PROJECT_ID: local, GITLAB_PROJECT_ID: remote } = values;
     if (local || remote || values.GITLAB_ACCESS_TOKEN || values.GITLAB_WEBHOOK_SIGNING_TOKEN) {
       if (!local)

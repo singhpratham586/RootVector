@@ -53,6 +53,14 @@ export class EvidenceResponse {
   @ApiProperty({ format: 'uuid' })
   incidentId!: string;
 
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'Verified GitLab delivery collected by the worker',
+  })
+  gitLabEventId!: string | null;
+
   @ApiProperty({ enum: EvidenceType })
   type!: EvidenceType;
 

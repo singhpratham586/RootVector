@@ -10,10 +10,11 @@ export class DatabaseService extends PrismaClient implements OnApplicationShutdo
   }
 
   async ping() {
-    // Check both migrations even on an empty database. Readiness stays local.
+    // Check all three migrations even on an empty database. Readiness stays local.
     await Promise.all([
       this.incident.findFirst({ select: { id: true } }),
       this.gitLabEvent.findFirst({ select: { id: true } }),
+      this.correlationRun.findFirst({ select: { id: true } }),
     ]);
   }
 

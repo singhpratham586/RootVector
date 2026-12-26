@@ -12,6 +12,7 @@ export async function setup(unavailablePort?: number, overrides: NodeJS.ProcessE
   if (unavailablePort) url.port = String(unavailablePort);
   const values = validateEnv({
     ...process.env,
+    CORRELATION_WORKER_ENABLED: 'false',
     GITLAB_BASE_URL: undefined,
     GITLAB_LOCAL_PROJECT_ID: undefined,
     GITLAB_PROJECT_ID: undefined,
@@ -23,6 +24,14 @@ export async function setup(unavailablePort?: number, overrides: NodeJS.ProcessE
     REDIS_URL: unavailablePort ? 'redis://127.0.0.1:' + unavailablePort : process.env.REDIS_URL,
   });
   const log: string[] = [];
+  if (values.CORRELATION_WORKER_ENABLED) {
+    const redis = new URL(values.REDIS_URL);
+    if (!['127.0.0.1', 'localhost'].includes(redis.hostname) || redis.search || redis.hash) {
+      throw new Error('Queue tests require a local Redis instance without URL options');
+    }
+    redis.pathname = '/15';
+    values.REDIS_URL = redis.href;
+  }
   const logger = createLogger('info', { write: (line: string) => log.push(line) });
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(AppConfig)

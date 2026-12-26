@@ -42,7 +42,9 @@ export class HealthController {
   }
 
   @Get('ready')
-  @ApiOperation({ summary: 'Check the incident and GitLab event tables alongside Redis PING' })
+  @ApiOperation({
+    summary: 'Check the incident, GitLab event and correlation tables alongside Redis PING',
+  })
   @ApiOkResponse({ schema: { example: { status: 'ready', postgres: 'up', redis: 'up' } } })
   @ApiServiceUnavailableResponse({
     type: ErrorResponse,

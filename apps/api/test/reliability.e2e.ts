@@ -30,7 +30,7 @@ describe('Reliability', () => {
     const { port } = server.address() as AddressInfo;
     server.close();
     await once(server, 'close');
-    const offline = await setup(port);
+    const offline = await setup(port, { CORRELATION_WORKER_ENABLED: 'true' });
     try {
       const client = request(offline.app.getHttpServer());
       const result = await client.get(ready).expect(503);
@@ -76,7 +76,12 @@ describe('Reliability', () => {
     const endpoints = Object.entries(body.paths).flatMap(([path, actions]) =>
       Object.keys(actions as object).map((method) => method + ' ' + path),
     );
-    expect(endpoints).toHaveLength(17);
+    expect(endpoints).toHaveLength(22);
+    expect(endpoints).toContain('get /api/v1/metrics');
+    expect(endpoints).toContain('post /api/v1/projects/{id}/simulations');
+    expect(endpoints).toContain('post /api/v1/incidents/{id}/correlations');
+    expect(endpoints).toContain('get /api/v1/incidents/{id}/correlations');
+    expect(endpoints).toContain('get /api/v1/incidents/{id}/correlations/{runId}');
     expect(endpoints).toContain('post /api/v1/webhooks/gitlab');
     expect(endpoints).toContain('get /api/v1/projects/{id}/gitlab/events');
     expect(endpoints).toContain('get /api/v1/projects/{id}/gitlab/pipelines/{pipelineId}/jobs');
@@ -194,7 +199,12 @@ describe('Reliability', () => {
     expect(await snapshot()).toEqual(first);
     expect(await db.project.findUnique({ where: { id: project.id } })).toEqual(project);
     const incidents = await db.incident.findMany({
-      where: { source: 'SIMULATOR' },
+      // Runtime simulations share the same source. Only the fixed fixtures
+      // have creation records from the seed actor.
+      where: {
+        source: 'SIMULATOR',
+        auditLogs: { some: { action: 'INCIDENT_CREATED', actorId: 'local-simulator' } },
+      },
       include: { evidence: true, auditLogs: true },
     });
     expect(incidents).toHaveLength(10);

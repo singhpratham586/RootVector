@@ -25,6 +25,7 @@ it.each([
   { CORS_ORIGIN: '*' },
   { CORS_ORIGIN: 'https://example.org/path' },
   { BIND_HOST: '192.0.2.1' },
+  { CORRELATION_WORKER_ENABLED: 'yes' },
   { DATABASE_URL: 'https://localhost/db' },
   { DATABASE_URL: 'postgresql://localhost' },
   { REDIS_URL: 'http://localhost' },

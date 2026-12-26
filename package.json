@@ -12,6 +12,7 @@
     "typecheck": "pnpm --filter @rootvector/api run typecheck",
     "test": "pnpm --filter @rootvector/api run test",
     "test:integration": "pnpm --filter @rootvector/api run test:integration",
+    "check:investigation": "pnpm --filter @rootvector/api exec tsx test/check-investigation.ts",
     "db:generate": "pnpm --filter @rootvector/api run db:generate",
     "db:migrate": "pnpm --filter @rootvector/api run db:migrate",
     "db:status": "pnpm --filter @rootvector/api run db:status",

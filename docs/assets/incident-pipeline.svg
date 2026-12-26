@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="412" viewBox="0 0 1120 412" role="img" aria-labelledby="title desc">
+  <title id="title">RootVector · Incident investigation</title>
+  <desc id="desc">A simulated deployment precedes a spike in 5xx errors. A pulse moves from evidence capture through a BullMQ queue and five correlation rules to an operator proposal and independent review.</desc>
+  <defs>
+    <linearGradient id="paper" x2="0.95" y2="1">
+      <stop stop-color="#100e13"/><stop offset=".52" stop-color="#100d12"/><stop offset="1" stop-color="#18151a"/>
+    </linearGradient>
+    <radialGradient id="haze">
+      <stop stop-color="#9f382b" stop-opacity=".32"/><stop offset=".48" stop-color="#552438" stop-opacity=".2"/><stop offset="1" stop-color="#180f1c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="signal">
+      <stop stop-color="#b6bfd8" stop-opacity=".1"/><stop offset=".17" stop-color="#c6c5c9"/>
+      <stop offset=".32" stop-color="#8aaaff"/><stop offset=".51" stop-color="#948892"/>
+      <stop offset=".61" stop-color="#ffeadb"/><stop offset=".76" stop-color="#ff7853"/>
+      <stop offset=".87" stop-color="#fc8964"/><stop offset="1" stop-color="#e87564" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="density" x2="0" y2="1">
+      <stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity=".16"/>
+    </linearGradient>
+    <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.85" fill="white"/></pattern>
+    <mask id="raster"><path fill="url(#dots)" d="M500 0h620v200H500z"/></mask>
+    <mask id="falloff"><rect width="1120" height="198" fill="url(#density)"/></mask>
+    <clipPath id="bounds"><rect width="1120" height="412" rx="22"/></clipPath>
+    <radialGradient id="aura">
+      <stop stop-color="#ffcb88"/><stop offset=".16" stop-color="#ff774e" stop-opacity=".94"/><stop offset="1" stop-color="#ff6648" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wire"><stop stop-color="#7291d4"/><stop offset=".45" stop-color="#bbacb2"/><stop offset="1" stop-color="#fb835d"/></linearGradient>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif;fill:#fcf7f1}
+      .mono{font:15px "Courier New",monospace;letter-spacing:1px;fill:#bcb5c1}
+      .name{font-size:24px;letter-spacing:-.6px;font-weight:600}
+      .icon{fill:none;stroke:#f1e6e4;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+      .box{fill:#201e26;stroke:#49424e;stroke-width:1.6}
+      .hit{fill:#ff784b;stroke:#ff956b;stroke-width:2;fill-opacity:.12;opacity:0}
+      .pulse{opacity:0}
+      @media (prefers-reduced-motion:no-preference){
+        .hit{animation:on 8s ease-out infinite;animation-delay:var(--lag)}
+        .pulse{animation:flow 8s linear infinite}
+        .glint{animation:flash 4s ease-in-out infinite;transform-origin:951px 82px}
+      }
+      @keyframes on{0%,21%,100%{opacity:0}3%,11%{opacity:1}}
+      @keyframes flow{
+        0%,5%{transform:translateX(0);opacity:0}
+        8%{opacity:1}
+        85%{transform:translateX(872px);opacity:1}
+        92%,100%{transform:translateX(872px);opacity:0}
+      }
+      @keyframes flash{0%,100%{opacity:.45;transform:scale(.7)}50%{opacity:1;transform:scale(1.12)}}
+    </style>
+  </defs>
+  <g clip-path="url(#bounds)">
+    <rect width="1120" height="412" fill="url(#paper)"/>
+    <ellipse cx="943" cy="98" rx="475" ry="298" fill="url(#haze)"/>
+    <g transform="translate(52 48)">
+      <path fill="#ff805b" transform="translate(0 -5) scale(1.04)" d="M2 6h9l10 17-5 8zM13 6h9l4 7-5 8zM28 6h10L22 35h-7z"/>
+      <text class="mono" x="54" y="22" style="fill:#ffab88;letter-spacing:2.5px">INCIDENT INVESTIGATION</text>
+      <text x="-4" y="111" font-size="83" font-weight="600" letter-spacing="-5">RootVector</text>
+      <text x="1" y="153" font-size="23" fill="#ddd3cf" letter-spacing="-.35">Trace the evidence behind a decision.</text>
+    </g>
+    <g class="mono">
+      <path d="M525 198h548M525 145h548M525 92h548" stroke="#43303e" stroke-dasharray="3 7" fill="none"/>
+      <g mask="url(#falloff)">
+        <path mask="url(#raster)" fill="url(#signal)" d="M524 198C571 198 585 195 599 155Q604 130 611 150C653 201 661 177 683 91Q687 79 694 98C717 128 789 191 812 139Q831 83 843 107C896 189 907 147 943 59Q950 35 961 67C1010 158 1077 174 1120 172V198Z"/>
+      </g>
+      <path d="M687 65v133M951 82v116" stroke-width="1.4" fill="none" stroke="#c4a298" stroke-opacity=".65"/>
+      <circle cx="687" cy="198" r="5" fill="#89acff"/>
+      <circle cx="951" cy="198" r="5" fill="#ff835b"/>
+      <text x="676" y="56" class="mono" text-anchor="end" style="fill:#a9c2ff">E2  RELEASE</text>
+      <path d="M681 52h6v15" stroke="#9bbaff" fill="none"/>
+      <text x="938" y="45" text-anchor="end" class="mono" style="fill:#ffad8a">E4  18% 5xx</text>
+      <text x="687" y="224" class="mono" text-anchor="middle">14:28</text>
+      <text x="951" y="224" class="mono" text-anchor="middle">14:31</text>
+      <g class="glint">
+        <circle cx="951" cy="82" r="50" fill="url(#aura)"/>
+        <path fill="#ffeedb" d="M951 55Q952 80 977 82Q952 83 951 108Q950 83 925 82Q950 80 951 55Z"/>
+      </g>
+    </g>
+    <path d="M52 248H1068" stroke="#322d36"/>
+    <path d="M124 304H996" stroke="url(#wire)" stroke-opacity=".7" stroke-width="1.5" stroke-dasharray="4 5"/>
+    <path d="M230 299l5 5-5 5m218-10 5 5-5 5m218-10 5 5-5 5m218-10 5 5-5 5" fill="none" stroke="#c5b5b1" stroke-width="2"/>
+    <g class="pulse">
+      <circle cx="124" cy="304" r="22" fill="url(#aura)"/>
+      <circle cx="124" cy="304" r="4.4" fill="#ffe9d6"/>
+    </g>
+    <g transform="translate(124 304)" text-anchor="middle">
+      <rect class="box" x="-31" y="-31" width="62" height="62" rx="17"/>
+      <rect class="hit" x="-31" y="-31" width="62" height="62" rx="17" style="--lag:0.0s"/>
+      <g class="icon"><path d="M-16 0h7l4-13 8 26 4-13h9"/></g>
+      <text class="name" y="63">Capture</text>
+      <text class="mono" y="87">EVIDENCE</text>
+    </g>
+    <g transform="translate(342 304)" text-anchor="middle">
+      <rect class="box" x="-31" y="-31" width="62" height="62" rx="17"/>
+      <rect class="hit" x="-31" y="-31" width="62" height="62" rx="17" style="--lag:1.6s"/>
+      <g class="icon"><path d="m0-14 16 8-16 8-16-8zM-16 1l16 8 16-8m-32 7 16 8 16-8"/></g>
+      <text class="name" y="63">Queue</text>
+      <text class="mono" y="87">BULLMQ</text>
+    </g>
+    <g transform="translate(560 304)" text-anchor="middle">
+      <rect class="box" x="-31" y="-31" width="62" height="62" rx="17"/>
+      <rect class="hit" x="-31" y="-31" width="62" height="62" rx="17" style="--lag:3.2s"/>
+      <g class="icon"><circle cx="-10" cy="-9" r="4"/><circle cx="-10" cy="9" r="4"/><circle cx="11" cy="0" r="4"/><path d="M-6-9C2-9-1 0 7 0M-6 9C2 9-1 0 7 0"/></g>
+      <text class="name" y="63">Correlate</text>
+      <text class="mono" y="87">FIVE RULES</text>
+    </g>
+    <g transform="translate(778 304)" text-anchor="middle">
+      <rect class="box" x="-31" y="-31" width="62" height="62" rx="17"/>
+      <rect class="hit" x="-31" y="-31" width="62" height="62" rx="17" style="--lag:4.8s"/>
+      <g class="icon"><path d="M-12 12l2-8L7-13l6 6L-4 10zM3-9l6 6M4 13h10"/></g>
+      <text class="name" y="63">Propose</text>
+      <text class="mono" y="87">OPERATOR</text>
+    </g>
+    <g transform="translate(996 304)" text-anchor="middle">
+      <rect class="box" x="-31" y="-31" width="62" height="62" rx="17"/>
+      <rect class="hit" x="-31" y="-31" width="62" height="62" rx="17" style="--lag:6.4s"/>
+      <g class="icon"><path d="M0-15Q6-10 13-9V0Q13 10 0 16Q-13 10-13 0V-9Q-6-10 0-15Z"/><path d="m-6 0 4 4 8-9"/></g>
+      <text class="name" y="63">Review</text>
+      <text class="mono" y="87">REVIEWER</text>
+    </g>
+  </g>
+</svg>

@@ -50,4 +50,4 @@ Another Compose project occupied the standard database ports. The host port sett
 
 ## Before Day 2
 
-On a Docker-capable machine, run the [full stack](../../README.md#option-b--run-all-three-services-in-docker), check readiness and rerun the integration suite against the published local database and Redis ports. Keep this milestone local. Prepare a disposable GitLab project, identify required read permissions and supported event IDs, and design verified webhook and duplicate handling before accepting external events. No integration secret or external service is needed to use Day 1.
+On a Docker-capable machine, run the [full stack](../architecture/local-development.md#run-all-three-services-in-docker), check readiness and rerun the integration suite against the published local database and Redis ports. Keep this milestone local. Prepare a disposable GitLab project, identify required read permissions and supported event IDs, and design verified webhook and duplicate handling before accepting external events. No integration secret or external service is needed to use Day 1.

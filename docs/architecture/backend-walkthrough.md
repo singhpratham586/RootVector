@@ -1,6 +1,6 @@
 # Day 1 walkthrough · Follow one incident
 
-Start with [the setup guide](../../README.md#start-locally). Then use the [PowerShell exercise](../../README.md#try-one-investigation-in-powershell) in a second terminal. Keep the API logs visible. The investigation below follows the same three writes.
+Start with [the setup guide](../../README.md#start-locally). Then use the [PowerShell exercise](local-development.md#try-a-manual-incident-in-powershell) in a second terminal. Keep the API logs visible. The investigation below follows the same three writes.
 
 ## 1. A service fails
 

@@ -5,6 +5,23 @@ test('explore simulated incidents and inspect citations', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: 'Checkout errors after a release' }),
   ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next incident' })).toBeVisible();
+  await expect(page.locator('.artwork img')).toHaveJSProperty('complete', true);
+  expect(
+    await page.locator('.artwork img').evaluate((image: HTMLImageElement) => image.naturalWidth),
+  ).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Next incident' }).hover();
+  await expect(page.locator('.vector-reticle')).toHaveClass(/engaged/);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('body')).not.toHaveClass(/vector-pointer/);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.getByRole('button', { name: 'Previous incident' }).click();
+  await expect(page.locator('h1')).toContainText('Order API');
+  await page.getByRole('button', { name: 'Next incident' }).click();
+  await page.getByRole('button', { name: 'Replay' }).click();
+  await expect(page.locator('.reading')).toContainText('Checkout baseline');
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Open incidents' }).click();
   await page.getByPlaceholder('Search incidents').fill('pool');
   await expect(page.locator('.case')).toHaveCount(0);
   await page.getByPlaceholder('Search incidents').fill('database');
@@ -16,7 +33,9 @@ test('explore simulated incidents and inspect citations', async ({ page }) => {
   await page.getByRole('button', { name: 'Open incidents' }).click();
   await page.getByPlaceholder('Search incidents').fill('');
   await page.getByText('Order API pipeline failed').click();
-  await expect(page.locator('.hypothesis code')).toContainText('75');
+  await expect(page.locator('.dial')).toContainText('75');
+  await page.getByLabel('How the evidence score works').click();
+  await expect(page.locator('.method p')).toBeVisible();
   const pending = page.waitForEvent('download');
   await page.getByLabel('Export report').click();
   expect((await pending).suggestedFilename()).toBe('rootvector-INC-1040.json');

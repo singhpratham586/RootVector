@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted, nextTick } from 'vue';
+import IncidentArtwork from './IncidentArtwork.vue';
+import SignalTimeline from './SignalTimeline.vue';
+import VectorCursor from './VectorCursor.vue';
 import {
-  Boxes,
-  Radio,
-  ChevronRight,
+  ArrowLeft,
+  ArrowUpRight,
+  Layers,
+  Orbit,
   ChevronDown,
   Search,
   ListFilter,
@@ -19,9 +23,7 @@ import {
   Plus,
   X,
   Fingerprint,
-  ScanSearch,
   Server,
-  PanelLeft,
   LogOut,
   BookOpen,
   ArrowRight,
@@ -34,25 +36,18 @@ import {
   TriangleAlert,
   ExternalLink,
 } from '@lucide/vue';
-import { demo } from './demo';
-import {
-  client,
-  type Session,
-  type Incident,
-  type Bundle,
-  type Evidence,
-  type Recommendation,
-} from './api';
-const samples = ref<Bundle[]>(demo);
+declare const __PUBLIC_INCIDENTS__: typeof import('./demo').demo;
+import { client, type Session, type Incident, type Bundle, type Recommendation } from './api';
+const samples: Bundle[] = __PUBLIC_INCIDENTS__;
 const current = ref<Bundle>();
 const session = ref<Session>({ role: 'guest', investigations: false });
 const guest = computed(() => session.value.role === 'guest');
 const write = computed(() => ['local', 'operator'].includes(session.value.role));
-const list = ref<Incident[]>(demo.map((s) => s.incident));
+const list = ref<Incident[]>(samples.map((s) => s.incident));
 const projects = ref<{ id: string; name: string }[]>([]);
 const search = ref(''),
   filter = ref(''),
-  menu = ref(false),
+  drawer = ref<HTMLDialogElement>(),
   tab = ref('Overview'),
   connected = ref(false);
 const error = ref(''),
@@ -117,7 +112,7 @@ async function refresh() {
     n = ++ticket;
   try {
     if (guest.value) {
-      current.value = samples.value.find((b) => b.incident.id === id);
+      current.value = samples.find((b) => b.incident.id === id);
       return;
     }
     const [data, all] = await Promise.all([id ? api.bundle(id) : undefined, api.incidents()]);
@@ -132,7 +127,7 @@ async function refresh() {
 async function choose(id: string) {
   controller?.abort();
   connected.value = false;
-  menu.value = false;
+  drawer.value?.close();
   error.value = '';
   tab.value = 'Overview';
   opened.value = '';
@@ -154,31 +149,31 @@ async function focusEvidence(id: string) {
   await nextTick();
   opened.value = id;
   await nextTick();
-  document.getElementById('e-' + id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  document.getElementById('e-' + id)?.scrollIntoView({
+    block: 'nearest',
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  });
 }
 const refNo = (id: string) => {
   const i = signals.value.findIndex((e) => e.id === id);
   return i < 0 ? code(id) : 'E' + (i + 1);
 };
-function value(item: Evidence) {
-  const m = item.metadata as {
-    value?: number;
-    sha?: string;
-    code?: string;
-    jobId?: string;
-    pipelineId?: string;
-    before?: number;
-    after?: number;
-  } | null;
-  if (m?.value !== undefined) return m.value + '%';
-  if (m?.after !== undefined) return m.before + ' → ' + m.after;
-  return (
-    m?.code ||
-    (m?.jobId ? 'Job ' + m.jobId : m?.pipelineId ? '#' + m.pipelineId : m?.sha?.slice(0, 7)) ||
-    fmt(item.type)
-  );
+const index = computed(() => list.value.findIndex((i) => i.id === chosen.value));
+const pad = (v: number) => String(v).padStart(2, '0');
+function step(delta: number) {
+  const count = list.value.length;
+  if (count) void choose(list.value[(index.value + delta + count) % count].id);
 }
+const headline = computed(() => {
+  const i = inc.value;
+  if (!i) return [];
+  if (!guest.value) return [i.title];
+  const words = i.title.split(' '),
+    n = Math.floor(words.length / 2);
+  return [words.slice(0, n).join(' '), words.slice(n).join(' ')];
+});
 function show(name: string, defaults: Record<string, string> = {}) {
+  drawer.value?.close();
   error.value = '';
   form.value = name;
   fields.value = { severity: 'SEV2', type: 'LOG', ...defaults };
@@ -195,7 +190,7 @@ function signOut() {
   api = client();
   session.value = { role: 'guest', investigations: false };
   projects.value = [];
-  list.value = samples.value.map((s) => s.incident);
+  list.value = samples.map((s) => s.incident);
   search.value = filter.value = '';
   void choose(list.value[0].id);
 }
@@ -301,130 +296,181 @@ function download() {
 </script>
 <template>
   <div class="shell">
-    <button v-if="menu" class="scrim" aria-label="Close incidents" @click="menu = false"></button>
-    <aside :class="{ expanded: menu }">
-      <div class="brand flex items-center gap-3">
-        <img src="/favicon.svg" width="32" alt="" />RootVector
-        <button class="mobile ml-auto" aria-label="Close menu" @click="menu = false"><X /></button>
-      </div>
-      <div class="sidehead flex items-center gap-2">
-        <SquareActivity /> Incidents <small>{{ filtered.length }}</small><button
-          v-if="write"
-          class="ml-auto"
-          aria-label="New incident"
-          @click="show('New incident')"
-        >
-          <Plus />
-        </button>
-      </div>
-      <div class="search flex items-center gap-2">
-        <Search /><input
-          v-model="search"
-          placeholder="Search incidents"
-          aria-label="Search incidents"
-        /><ListFilter /><select v-model="filter" aria-label="Filter by status">
-          <option value="">All statuses</option>
-          <option v-for="s in [...new Set(list.map((i) => i.status))]" :key="s" :value="s">
-            {{ fmt(s) }}
-          </option>
-        </select>
-      </div>
-      <button v-if="filter" class="filter" @click="filter = ''">{{ fmt(filter) }} ×</button>
-      <div class="queue">
-        <button
-          v-for="i in filtered"
-          :key="i.id"
-          class="case"
-          :aria-current="i.id === chosen"
-          @click="choose(i.id)"
-        >
-          <span class="flex items-center gap-2"
-            ><b :class="i.severity">{{ i.severity }}</b
-            ><code>{{ code(i.id) }}</code
-            ><time class="ml-auto">{{ time(i.detectedAt).slice(0, 5) }}</time></span
+    <VectorCursor />
+    <dialog ref="drawer" class="drawer" aria-label="Incidents" @click.self="drawer?.close()">
+      <aside>
+        <div class="drawer-brand flex items-center gap-3">
+          <img src="/favicon.svg" width="30" alt="" />RootVector
+          <button class="ml-auto" aria-label="Close incidents" @click="drawer?.close()">
+            <X />
+          </button>
+        </div>
+        <div class="sidehead flex items-center gap-2">
+          <SquareActivity /> Incidents <small>{{ filtered.length }}</small><button
+            v-if="write"
+            class="ml-auto"
+            aria-label="New incident"
+            @click="show('New incident')"
           >
-          <strong>{{ i.title }}</strong>
-          <span class="flex items-center gap-2"><i :class="i.status"></i>{{ fmt(i.status) }}</span>
-        </button>
-        <p v-if="!filtered.length" class="p-5 text-sm">No matching incidents.</p>
-      </div>
-      <footer>
-        <a
-          href="https://github.com/singhpratham586/RootVector"
-          target="_blank"
-          rel="noopener"
-          class="flex gap-3 items-center"
-          ><BookOpen /> Project on GitHub <ExternalLink class="ml-auto"
-        /></a>
-        <button v-if="guest" class="flex gap-3 items-center" @click="show('Workspace access')">
-          <KeyRound /> Workspace access <ChevronRight class="ml-auto" />
-        </button>
-        <button v-else class="flex gap-3 items-center" @click="signOut">
-          <LogOut /> Sign out · {{ fmt(session.role) }}
-        </button>
-      </footer>
-    </aside>
+            <Plus />
+          </button>
+        </div>
+        <div class="search flex items-center gap-2">
+          <Search /><input
+            v-model="search"
+            placeholder="Search incidents"
+            aria-label="Search incidents"
+          /><ListFilter /><select v-model="filter" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option v-for="s in [...new Set(list.map((i) => i.status))]" :key="s" :value="s">
+              {{ fmt(s) }}
+            </option>
+          </select>
+        </div>
+        <button v-if="filter" class="filter" @click="filter = ''">{{ fmt(filter) }} ×</button>
+        <div class="queue">
+          <button
+            v-for="i in filtered"
+            :key="i.id"
+            class="case"
+            :aria-current="i.id === chosen"
+            @click="choose(i.id)"
+          >
+            <span class="flex items-center gap-2"
+              ><b :class="i.severity">{{ i.severity }}</b
+              ><code>{{ code(i.id) }}</code
+              ><time class="ml-auto">{{ time(i.detectedAt).slice(0, 5) }}</time></span
+            >
+            <strong>{{ i.title }}</strong>
+            <span class="flex items-center gap-2"
+              ><i :class="i.status"></i>{{ fmt(i.status) }}</span
+            >
+          </button>
+          <p v-if="!filtered.length" class="p-5 text-sm">No matching incidents.</p>
+        </div>
+        <footer>
+          <a
+            href="https://github.com/singhpratham586/RootVector"
+            target="_blank"
+            rel="noopener"
+            class="flex gap-3 items-center"
+            ><BookOpen /> Project on GitHub <ExternalLink class="ml-auto"
+          /></a>
+        </footer>
+      </aside>
+    </dialog>
     <main>
-      <header class="flex items-center gap-3">
-        <button class="mobile" aria-label="Open incidents" @click="menu = true">
-          <PanelLeft /></button
-        ><Boxes class="desktop" /> <span class="desktop">Incidents</span
-        ><ChevronRight class="desktop" /><code>{{ chosen ? code(chosen) : 'Workspace' }}</code>
-        <span class="mode ml-auto flex items-center gap-2"
-          ><Radio />{{ guest ? 'Demo data' : connected ? 'Live' : 'Connecting' }}</span
-        ><button v-if="current" class="btn export" aria-label="Export report" @click="download">
-          <ArrowDownToLine /> <span class="desktop">Export report</span>
-        </button>
+      <header>
+        <div class="frame topbar">
+          <div class="brand"><img src="/favicon.svg" alt="" />RootVector</div>
+          <button class="browse" aria-label="Open incidents" @click="drawer?.showModal()">
+            <Layers /><span>Incidents</span><ChevronDown />
+          </button>
+          <nav v-if="current" aria-label="Incident sections">
+            <button v-for="t in tabs" :key="t" :aria-pressed="tab === t" @click="tab = t">
+              {{ t
+              }}<small v-if="t === 'Reviews' && current.recommendations.length">{{
+                current.recommendations.length
+              }}</small>
+            </button>
+          </nav>
+          <div class="userbar">
+            <span class="mode"
+              ><i :class="{ offline: !connected && !guest }" />{{
+                guest ? 'Demo data' : connected ? 'Live' : 'Connecting'
+              }}</span
+            >
+            <button
+              v-if="guest"
+              class="access"
+              aria-label="Workspace access"
+              @click="show('Workspace access')"
+            >
+              <span>Workspace access</span><ArrowUpRight class="diagonal" /><KeyRound
+                class="mobile-key"
+              />
+            </button>
+            <button v-else class="access" aria-label="Sign out" @click="signOut">
+              <span>Sign out · {{ fmt(session.role) }}</span
+              ><LogOut />
+            </button>
+          </div>
+        </div>
       </header>
-      <div class="content">
+      <div class="frame content">
         <p v-if="error && !form" role="alert" class="error">
           {{ error }} <button @click="choose(chosen)">Retry</button>
         </p>
         <template v-if="current && inc">
-          <div class="flex flex-wrap gap-3 items-center meta">
-            <b :class="inc.severity">{{ inc.severity }}</b><span
-              class="state flex items-center gap-2"
-              ><i :class="inc.status"></i>{{ fmt(inc.status) }}</span
-            ><span class="flex items-center gap-1"><Server />{{ label(inc.projectId) }}</span
-            ><span class="flex items-center gap-1"><Clock3 />{{ time(inc.detectedAt) }} UTC</span
-            ><button
-              v-if="write && statuses[inc.status]"
-              class="link ml-auto"
-              @click="show('Change status', { status: statuses[inc.status][0] })"
-            >
-              Change status <ChevronDown />
+          <div class="hero" :class="{ compact: tab !== 'Overview' }">
+            <IncidentArtwork v-if="tab === 'Overview'" />
+            <div :key="inc.id" class="summary">
+              <div class="eyebrow">
+                <button class="incident-id" title="Browse incidents" @click="drawer?.showModal()">
+                  {{ code(inc.id) }}
+                </button>
+                <span class="slash">/</span>
+                <b :class="inc.severity">{{ inc.severity }}</b>
+                <span class="state"><i :class="inc.status"></i>{{ fmt(inc.status) }}</span>
+                <span class="small-mode">{{
+                  guest ? 'Demo' : connected ? 'Live' : 'Connecting'
+                }}</span>
+              </div>
+              <h1
+                :class="{ custom: !guest, long: guest && inc.title.length > 33 }"
+                aria-live="polite"
+              >
+                {{ headline[0] }} <em v-if="headline[1]">{{ headline[1] }}</em>
+              </h1>
+              <p class="description">{{ inc.description }}</p>
+              <div class="metadata">
+                <span><Server />{{ label(inc.projectId) }}</span
+                ><span><Clock3 />{{ time(inc.detectedAt) }} UTC</span>
+                <button
+                  v-if="write && statuses[inc.status]"
+                  class="link"
+                  @click="show('Change status', { status: statuses[inc.status][0] })"
+                >
+                  Change status<ChevronDown />
+                </button>
+              </div>
+            </div>
+            <div v-if="list.length > 1 && index >= 0" class="carousel">
+              <span
+                >{{ pad(index + 1) }} <span class="slash">/</span>
+                <span>{{ pad(list.length) }}</span></span
+              >
+              <button aria-label="Previous incident" @click="step(-1)"><ArrowLeft /></button>
+              <button aria-label="Next incident" @click="step(1)"><ArrowRight /></button>
+            </div>
+          </div>
+          <div class="section-bar">
+            <h2>
+              <span class="cross"></span
+              >{{
+                tab === 'Overview'
+                  ? 'Incident overview'
+                  : tab === 'History'
+                    ? 'Activity history'
+                    : 'Human review'
+              }}
+            </h2>
+            <span class="rule"></span>
+            <button class="export" aria-label="Export report" @click="download">
+              <ArrowDownToLine /> Export report
             </button>
           </div>
-          <h1>{{ inc.title }}</h1>
-          <p class="description">{{ inc.description }}</p>
-          <nav class="flex items-center gap-6">
-            <button v-for="t in tabs" :key="t" :aria-pressed="tab === t" @click="tab = t">
-              {{ t }} <small v-if="t === 'Reviews'">{{ current.recommendations.length }}</small>
-            </button>
-          </nav>
           <div v-if="tab === 'Overview'" class="columns">
             <section>
               <article class="map">
-                <h2>
-                  <Workflow /> Signal map
-                  <span class="hint ml-auto"
-                    >{{ signals.length > graph.length ? 'Latest 6 · ' : '' }}UTC</span
-                  >
-                </h2>
-                <div v-if="graph.length" class="track">
-                  <button
-                    v-for="e in graph"
-                    :key="e.id"
-                    :class="['node', e.type, { selected: e.id === opened }]"
-                    @click="focusEvidence(e.id)"
-                  >
-                    <time>{{ time(e.observedAt) }}</time><span
-                      ><component :is="types[e.type] || FileText" /></span
-                    ><strong>{{ value(e) }}</strong
-                    ><small>{{ fmt(e.type) }}</small>
-                  </button>
-                </div>
-                <p v-else class="pad">Add evidence to build the map.</p>
+                <SignalTimeline
+                  v-if="graph.length"
+                  :events="graph"
+                  :selected="opened"
+                  :offset="signals.length - graph.length"
+                  @inspect="focusEvidence"
+                />
+                <p v-else class="pad">Add evidence to build the signal timeline.</p>
                 <div
                   v-for="m in run?.report?.matches"
                   :key="m.rule"
@@ -486,24 +532,35 @@ function download() {
               </article>
             </section>
             <section>
-              <article>
+              <article class="investigation">
                 <h2>
-                  <ScanSearch />Investigation
-                  <span class="ml-auto hint">{{
+                  <Orbit />Investigation<span class="hint ml-auto">{{
                     guest ? 'Example' : analysis ? fmt(analysis.status) : 'Manual'
                   }}</span>
                 </h2>
                 <div v-for="h in result?.hypotheses" :key="h.hypothesis" class="pad hypothesis">
-                  <div class="flex items-center gap-3">
-                    <strong>Evidence score</strong
-                    ><code class="ml-auto">{{ h.evidenceScore }} / 100</code>
+                  <div class="score">
+                    <div class="dial" :style="{ '--score': h.evidenceScore * 3.6 + 'deg' }">
+                      <strong>{{ h.evidenceScore }}</strong>
+                    </div>
+                    <div>
+                      <span>Evidence score</span>
+                      <p>Coverage of cited evidence</p>
+                    </div>
+                    <details class="method">
+                      <summary aria-label="How the evidence score works">?</summary>
+                      <p>
+                        Each of the first two citations earns 25 points. Two evidence types add 25,
+                        and citing both sides of a rule match adds 25. The score measures coverage,
+                        so a high score can still accompany an incorrect explanation.
+                      </p>
+                    </details>
                   </div>
-                  <div class="meter"><div :style="{ width: h.evidenceScore + '%' }"></div></div>
-                  <p class="sub">Measures coverage of cited evidence.</p>
                   <h3>Working hypothesis</h3>
                   <strong class="hyp">{{ h.hypothesis }}</strong>
                   <p>{{ h.rationale }}</p>
-                  <div class="flex flex-wrap gap-2 mt-4">
+                  <div class="flex items-center flex-wrap gap-2 mt-4">
+                    <span class="sources">Sources</span>
                     <button
                       v-for="id in h.evidenceIds"
                       :key="id"
@@ -615,6 +672,12 @@ function download() {
             New incident
           </button>
         </div>
+      </div>
+      <div class="frame endnote">
+        <span>RootVector</span
+        ><a href="https://github.com/singhpratham586/RootVector" target="_blank" rel="noopener"
+          >View source <ArrowUpRight
+        /></a>
       </div>
     </main>
     <dialog ref="modal" @cancel.prevent="!busy && dismiss()">

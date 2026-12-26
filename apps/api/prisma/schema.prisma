@@ -58,6 +58,13 @@ enum CorrelationStatus {
   FAILED
 }
 
+enum InvestigationStatus {
+  RUNNING
+  COMPLETED
+  INSUFFICIENT_EVIDENCE
+  FAILED
+}
+
 model Project {
   id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name         String        @db.VarChar(120)
@@ -146,9 +153,26 @@ model CorrelationRun {
   nextDispatchAt DateTime          @default(now()) @db.Timestamptz(3)
   finishedAt     DateTime?         @db.Timestamptz(3)
   report         Json?             @db.JsonB
+  investigation  Investigation?
 
   @@index([status, nextDispatchAt, id])
   @@index([incidentId, createdAt, id])
+}
+
+// One claim per immutable report prevents repeated POSTs from spending quota.
+model Investigation {
+  id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  correlationRunId String              @unique @db.Uuid
+  correlationRun   CorrelationRun      @relation(fields: [correlationRunId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  correlationId    String              @db.Uuid
+  status           InvestigationStatus @default(RUNNING)
+  model            String?             @db.VarChar(80)
+  policyVersion    Int                 @default(1)
+  context          Json                @db.JsonB
+  result           Json?               @db.JsonB
+  failureCode      String?             @db.VarChar(64)
+  createdAt        DateTime            @default(now()) @db.Timestamptz(3)
+  finishedAt       DateTime?           @db.Timestamptz(3)
 }
 
 model AuditLog {

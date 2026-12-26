@@ -30,6 +30,10 @@ const environment = z
       (value) => (URL.parse(value)?.pathname.length ?? 0) > 1,
     ),
     REDIS_URL: connectionUrl(/^rediss?$/),
+    CORRELATION_WORKER_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']),
     CORS_ORIGIN: z
       .url({ protocol: /^https?$/ })

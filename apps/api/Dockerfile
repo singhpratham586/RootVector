@@ -7,8 +7,10 @@ WORKDIR /app
 FROM base AS build
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile
 COPY apps/api/ apps/api/
+COPY apps/web/ apps/web/
 RUN pnpm db:generate && pnpm build
 
 # Local development image retains Prisma CLI and its TypeScript config for migrations.

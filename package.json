@@ -6,10 +6,11 @@
     "node": ">=26.0.0 <27"
   },
   "scripts": {
-    "build": "pnpm --filter @rootvector/api run build",
+    "build": "pnpm -r run build",
+    "dev:web": "pnpm --filter @rootvector/web run dev",
     "dev": "pnpm --filter @rootvector/api run dev",
     "start": "pnpm --filter @rootvector/api run start",
-    "typecheck": "pnpm --filter @rootvector/api run typecheck",
+    "typecheck": "pnpm -r run typecheck",
     "test": "pnpm --filter @rootvector/api run test",
     "test:integration": "pnpm --filter @rootvector/api run test:integration",
     "check:investigation": "pnpm --filter @rootvector/api exec tsx test/check-investigation.ts",
@@ -20,11 +21,14 @@
     "db:status": "pnpm --filter @rootvector/api run db:status",
     "db:seed": "pnpm --filter @rootvector/api run db:seed",
     "db:validate": "pnpm --filter @rootvector/api run db:validate",
-    "lint": "eslint apps/api",
+    "lint": "eslint apps",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "eslint-plugin-vue": "10.14.0",
+    "vue-eslint-parser": "10.5.1",
     "@eslint/js": "10.0.1",
     "eslint": "10.17.0",
     "prettier": "3.10.3",

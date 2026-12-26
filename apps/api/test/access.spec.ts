@@ -40,7 +40,6 @@ it('allows only exact public routes and safe static filenames without a bearer t
     '/index.html',
     '/assets/app-1.ABC.js?v=2',
     '/favicon.svg',
-    '/api/v1/demo',
     '/api/v1/session',
     '/api/v1/health/live',
     '/api/v1/health/ready',
@@ -50,7 +49,7 @@ it('allows only exact public routes and safe static filenames without a bearer t
   }
   expect(check('POST', '/api/v1/webhooks/gitlab').next).toHaveBeenCalledTimes(1);
   expect(check('GET', '/api/v1/webhooks/gitlab').status).toHaveBeenCalledWith(401);
-  expect(check('HEAD', '/api/v1/demo').status).toHaveBeenCalledWith(401);
+  expect(check('HEAD', '/api/v1/session').status).toHaveBeenCalledWith(401);
   for (const path of [
     '/docs',
     '/docs-json',

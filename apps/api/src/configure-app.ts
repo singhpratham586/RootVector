@@ -1,4 +1,6 @@
 import { ValidationPipe } from '@nestjs/common';
+import type { Request, Response, NextFunction } from 'express';
+import { resolve } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
@@ -21,6 +23,21 @@ export function configureApp(
     exposedHeaders: ['x-request-id', 'x-correlation-id'],
   });
   app.use(access(app.get(AppConfig)));
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Referrer-Policy', 'no-referrer');
+    res.set('X-Frame-Options', 'DENY');
+    if (_req.path === '/' || _req.path === '/index.html')
+      res.set(
+        'Content-Security-Policy',
+        "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; style-src 'self' 'unsafe-inline'",
+      );
+    next();
+  });
+  app.useStaticAssets(resolve(__dirname, '../../web/dist'), {
+    index: 'index.html',
+    dotfiles: 'deny',
+  });
   app.useGlobalPipes(
     new ValidationPipe({
       transform: true,
@@ -37,7 +54,7 @@ export function configureApp(
       'Incident management, signed GitLab deliveries, evidence correlation and human review.',
     )
     .addBearerAuth()
-    .setVersion('1.4')
+    .setVersion('1.5')
     .build();
   SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, document));
   return logger;

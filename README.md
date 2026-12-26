@@ -2,9 +2,9 @@
 
 **Evidence-backed incident investigation for modern software delivery.**
 
-RootVector is a local incident management API. Start with a failing service, record what happened, attach observations and follow the decisions that changed its status.
+RootVector connects deployments, pipeline failures and service signals in an incident timeline. Inspect the evidence behind a hypothesis, find gaps and record a human decision.
 
-**Day 5 of 7** · [Review a recommendation](docs/architecture/review.md) · [Evaluation results](docs/research/day-05-evaluation.md) · [Verify investigations](docs/architecture/investigations.md) · [Run a simulation](docs/architecture/correlation.md) · [GitLab setup](docs/architecture/gitlab-integration.md)
+**Day 6 of 7** · [Dashboard guide](docs/daily-progress/day-06.md) · [Review a recommendation](docs/architecture/review.md) · [Evaluation results](docs/research/day-05-evaluation.md) · [GitLab setup](docs/architecture/gitlab-integration.md)
 
 ## Why keep a separate incident history?
 
@@ -56,11 +56,13 @@ flowchart LR
     Investigations -->|Opt-in structured observations| Gemini
 ```
 
-The pnpm workspace contains one strict TypeScript backend. It uses Node.js 26 LTS, NestJS 12, Prisma 7, PostgreSQL 18, Redis 8, Zod, Pino and Swagger. Docker Compose manages the local stack. Jest and Supertest cover behavior, with ESLint and Prettier for code checks. See the [version research](docs/research/day-01-backend-foundations.md).
+The pnpm workspace contains a Vue 3 and Tailwind dashboard and a strict TypeScript backend. It uses Node.js 26 LTS, NestJS 12, Prisma 7, PostgreSQL 18, Redis 8, Zod, Pino and Swagger. Docker Compose manages the local stack. Jest and Supertest cover behavior, with ESLint and Prettier for code checks. See the [version research](docs/research/day-01-backend-foundations.md).
 
 A **Project** owns **Incidents** and **GitLabEvent** rows. Each incident owns **Evidence**, **AuditLog** and **CorrelationRun** records. Each completed correlation report can have one **Investigation**. UUID keys, restricted foreign keys and timezone-aware timestamps preserve those links. The [database guide](docs/architecture/database-design.md) explains the indexes, constraints and future entities.
 
 ## Start locally
+
+The built API serves the dashboard at [localhost:3000](http://localhost:3000). For frontend development run `pnpm dev:web` alongside `pnpm dev`. Open [localhost:5173](http://localhost:5173). Set `API_ORIGIN` if your API is on a different port.
 
 Use Docker Desktop with Linux containers on Windows, or Docker Engine with the Compose plugin on Linux. Run from the repository root. Host development and tests also require Node 26 and pnpm 11.25.0. The tested Node patch is 26.15.1.
 
@@ -246,5 +248,5 @@ Integration setup checks the test URL, creates `rootvector_test` if absent and a
 | 3   | Simulation, telemetry, queues, workers and correlation                     | Implemented locally, [verification limits](docs/daily-progress/day-03.md) |
 | 4   | Bounded Gemini investigation and evidence grounding                        | Implemented locally, [verification limits](docs/daily-progress/day-04.md) |
 | 5   | Runtime guard, human approval and reliability evaluations                  | [Implemented and measured](docs/daily-progress/day-05.md)                 |
-| 6   | Vue dashboard, SSE and investigation views                                 | Planned                                                                   |
+| 6   | Vue dashboard, streaming and investigation visualization                   | [Implemented and tested](docs/daily-progress/day-06.md)                   |
 | 7   | End-to-end verification, CI/CD, deployment, benchmarks and release         | Planned                                                                   |

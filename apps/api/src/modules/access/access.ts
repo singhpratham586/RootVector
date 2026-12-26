@@ -9,7 +9,6 @@ const publicReads = new Set([
   '/favicon.svg',
   '/api/v1/health/live',
   '/api/v1/health/ready',
-  '/api/v1/demo',
   '/api/v1/session',
 ]);
 const asset = /^\/assets\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;

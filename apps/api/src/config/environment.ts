@@ -12,7 +12,7 @@ const accessToken = optional(
     .string()
     .min(32)
     .max(128)
-    .regex(/^[a-zA-Z0-9_-]+$/),
+    .regex(/^[a-zA-Z0-9_+/-]{32,}={0,2}$/),
 );
 const signingToken = z
   .string()

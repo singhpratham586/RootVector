@@ -8,14 +8,14 @@ FROM base AS build
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile --prod=false
 COPY apps/api/ apps/api/
 COPY apps/web/ apps/web/
 RUN pnpm db:generate && pnpm build
 
-# Local development image retains Prisma CLI and its TypeScript config for migrations.
+# Retain Prisma CLI and its TypeScript config for startup migrations.
 FROM base AS runtime
 COPY --chown=node:node --from=build /app /app
 USER node
 WORKDIR /app/apps/api
-CMD ["sh", "-c", "pnpm db:migrate && exec node dist/main.js"]
+CMD ["sh", "-c", "../../node_modules/.bin/prisma migrate deploy && exec node dist/main.js"]

@@ -74,6 +74,14 @@ describe('operator and reviewer credentials', () => {
     expect(validateEnv({ ...production, ...pair })).toMatchObject(pair);
   });
 
+  it('accepts platform-generated base64 bearer values', () => {
+    const pair = {
+      OPERATOR_TOKEN: Buffer.alloc(32, 255).toString('base64'),
+      REVIEWER_TOKEN: Buffer.alloc(32, 251).toString('base64'),
+    };
+    expect(validateEnv({ ...production, ...pair })).toMatchObject(pair);
+  });
+
   it('allows development without credentials but rejects a partial pair', () => {
     const development = { ...env, NODE_ENV: 'development' };
     const local = validateEnv({ ...development, OPERATOR_TOKEN: '', REVIEWER_TOKEN: '' });

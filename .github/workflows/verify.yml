@@ -1,0 +1,52 @@
+name: Verify
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18.7-bookworm
+        env:
+          POSTGRES_USER: rootvector
+          POSTGRES_DB: rootvector
+          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rootvector"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      redis:
+        image: redis:8.12.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://rootvector:${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:5432/rootvector
+      TEST_DATABASE_URL: postgresql://rootvector:${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:5432/rootvector_test
+      REDIS_URL: redis://127.0.0.1:6379
+      LOG_LEVEL: silent
+      PORT: '3000'
+      CORS_ORIGIN: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.15.1'
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate && pnpm db:validate && pnpm db:migrate && pnpm db:status
+      - run: pnpm lint && pnpm format:check && pnpm typecheck
+      - run: pnpm build && pnpm test && pnpm test:integration
+      - run: pnpm test:evaluate && pnpm benchmark
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:browser

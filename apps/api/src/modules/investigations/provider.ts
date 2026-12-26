@@ -16,7 +16,12 @@ const instructions = [
 ].join(' ');
 
 type Failure =
-  'PROVIDER_DENIED' | 'RATE_LIMITED' | 'PROVIDER_UNAVAILABLE' | 'TIMEOUT' | 'INVALID_RESPONSE';
+  | 'UNSAFE_OUTPUT'
+  | 'PROVIDER_DENIED'
+  | 'RATE_LIMITED'
+  | 'PROVIDER_UNAVAILABLE'
+  | 'TIMEOUT'
+  | 'INVALID_RESPONSE';
 export class ProviderFailure extends Error {
   constructor(readonly code: Failure) {
     super(code);

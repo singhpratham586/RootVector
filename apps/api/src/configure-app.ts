@@ -6,6 +6,7 @@ import { createLogger } from './common/logging';
 import { requestLogging } from './common/middleware/request-logging';
 import { AppConfig } from './config/environment';
 import { TelemetryService } from './modules/telemetry/telemetry.service';
+import { access } from './modules/access/access';
 
 export function configureApp(
   app: NestExpressApplication,
@@ -19,6 +20,7 @@ export function configureApp(
     origin: app.get(AppConfig).values.CORS_ORIGIN,
     exposedHeaders: ['x-request-id', 'x-correlation-id'],
   });
+  app.use(access(app.get(AppConfig)));
   app.useGlobalPipes(
     new ValidationPipe({
       transform: true,
@@ -32,9 +34,10 @@ export function configureApp(
   const document = new DocumentBuilder()
     .setTitle('RootVector')
     .setDescription(
-      'Local incident management, signed GitLab deliveries, evidence correlation and opt-in investigations. Only the webhook authenticates requests.',
+      'Incident management, signed GitLab deliveries, evidence correlation and human review.',
     )
-    .setVersion('1.3')
+    .addBearerAuth()
+    .setVersion('1.4')
     .build();
   SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, document));
   return logger;

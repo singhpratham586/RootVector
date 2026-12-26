@@ -7,15 +7,19 @@ import { HealthModule } from './modules/health/health.module';
 import { IncidentsModule } from './modules/incidents/incidents.module';
 import { InvestigationsModule } from './modules/investigations/investigations.module';
 import { ProjectsModule } from './modules/projects/projects.module';
+import { RecommendationsModule } from './modules/recommendations/recommendations.module';
+import { SessionController } from './modules/access/session.controller';
 import { TelemetryModule } from './modules/telemetry/telemetry.module';
 
 @Module({
+  controllers: [SessionController],
   imports: [
     ConfigModule,
     TelemetryModule,
     CorrelationModule,
     HealthModule,
     ProjectsModule,
+    RecommendationsModule,
     IncidentsModule,
     InvestigationsModule,
     EvidenceModule,

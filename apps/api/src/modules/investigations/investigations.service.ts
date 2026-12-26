@@ -12,6 +12,7 @@ import type { Investigation, Prisma } from '../../generated/prisma/client';
 import { requireIncident } from '../incidents/require-incident';
 import { selectContext } from './context';
 import { groundResponse } from './grounding';
+import { safeReport } from './guard';
 import { InvestigationProvider, ProviderFailure } from './provider';
 
 const reportSchema = z.object({
@@ -148,6 +149,7 @@ export class InvestigationsService {
       });
       const result = groundResponse(raw, context);
       if (!result) throw new ProviderFailure('INVALID_RESPONSE');
+      if (!safeReport(result)) throw new ProviderFailure('UNSAFE_OUTPUT');
       outcome = {
         status: result.hypotheses.length ? 'COMPLETED' : 'INSUFFICIENT_EVIDENCE',
         result,

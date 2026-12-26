@@ -48,6 +48,8 @@ services:
       DATABASE_URL: postgresql://rootvector:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/rootvector
       REDIS_URL: redis://redis:6379
       CORRELATION_WORKER_ENABLED: ${CORRELATION_WORKER_ENABLED:-true}
+      OPERATOR_TOKEN: ${OPERATOR_TOKEN:-}
+      REVIEWER_TOKEN: ${REVIEWER_TOKEN:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       GITLAB_BASE_URL: ${GITLAB_BASE_URL:-https://gitlab.com}

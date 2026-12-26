@@ -7,6 +7,13 @@ const connectionUrl = (protocol: RegExp) =>
 const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
 
+const accessToken = optional(
+  z
+    .string()
+    .min(32)
+    .max(128)
+    .regex(/^[a-zA-Z0-9_-]+$/),
+);
 const signingToken = z
   .string()
   .max(100)
@@ -24,6 +31,8 @@ const signingToken = z
 const environment = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']),
+    OPERATOR_TOKEN: accessToken,
+    REVIEWER_TOKEN: accessToken,
     PORT: z.string().regex(/^\d+$/).pipe(z.coerce.number<string>().int().min(1).max(65535)),
     BIND_HOST: z.enum(['127.0.0.1', '0.0.0.0']).default('127.0.0.1'),
     DATABASE_URL: connectionUrl(/^postgres(ql)?$/).refine(
@@ -75,6 +84,21 @@ const environment = z
       .default('gemini-3.1-flash-lite'),
   })
   .superRefine((values, ctx) => {
+    const { OPERATOR_TOKEN: operator, REVIEWER_TOKEN: reviewer } = values;
+    if (values.NODE_ENV === 'production' || operator || reviewer) {
+      if (!operator)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['OPERATOR_TOKEN'],
+          message: 'Operator credential required',
+        });
+      if (!reviewer || reviewer === operator)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['REVIEWER_TOKEN'],
+          message: 'Separate reviewer credential required',
+        });
+    }
     if (values.GEMINI_ENABLED && !values.GEMINI_API_KEY) {
       ctx.addIssue({
         code: 'custom',

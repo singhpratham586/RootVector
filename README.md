@@ -4,7 +4,7 @@
 
 RootVector is a local incident management API. Start with a failing service, record what happened, attach observations and follow the decisions that changed its status.
 
-**Day 4 of 7** · [Preview an investigation](docs/architecture/investigations.md) · [Verification report](docs/daily-progress/day-04.md) · [How evidence scores work](docs/research/day-04-grounding.md) · [Run a simulation](docs/architecture/correlation.md) · [GitLab setup](docs/architecture/gitlab-integration.md)
+**Day 5 of 7** · [Review a recommendation](docs/architecture/review.md) · [Evaluation results](docs/research/day-05-evaluation.md) · [Verify investigations](docs/architecture/investigations.md) · [Run a simulation](docs/architecture/correlation.md) · [GitLab setup](docs/architecture/gitlab-integration.md)
 
 ## Why keep a separate incident history?
 
@@ -24,6 +24,7 @@ RootVector stores incident evidence, audit entries and GitLab deliveries separat
 - Simulate a deployment regression, database pool exhaustion or CI failure without affecting a live service.
 - Run evidence collection through BullMQ. Review rule matches, run history and OpenTelemetry metrics in Prometheus format.
 - Preview a bounded set of observations without contacting a model. Request an investigation explicitly and inspect the saved hypotheses, citations and missing evidence.
+- Propose an evidence-backed recommendation, require a separate reviewer and audit one final decision.
 
 ```mermaid
 flowchart LR
@@ -104,6 +105,7 @@ After the database services are healthy, the API container applies pending migra
 | Setting                                           | Local behavior                                                                                                                                 |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NODE_ENV`                                        | Use `development`. The seed CLI rejects production and unknown modes.                                                                          |
+| `OPERATOR_TOKEN` and `REVIEWER_TOKEN`             | Two independent secrets, mandatory in production and for human reviews. See [access setup](docs/architecture/review.md).                       |
 | `PORT`                                            | Defaults in the example to 3000. Compose maps this host port to 3000 in the API container.                                                     |
 | `POSTGRES_PASSWORD`                               | Local database initialization secret. Match it in both URLs. Editing it later does not rotate an existing volume's credentials.                |
 | `DATABASE_URL`                                    | Local PostgreSQL URL targeting `rootvector` on 127.0.0.1 port 5432.                                                                            |
@@ -157,6 +159,8 @@ Open [Swagger UI](http://127.0.0.1:3000/docs) or [OpenAPI JSON](http://127.0.0.1
 | `GET /incidents/:id/investigations`                            | List saved investigation summaries                                                                         |
 | `GET /incidents/:id/investigations/:investigationId`           | Inspect inputs, hypotheses, scores, gaps or failure code                                                   |
 | `GET /metrics`                                                 | Scrape this process's HTTP and worker metrics in Prometheus text format                                    |
+
+Review endpoints include `GET /session`, `GET` and `POST /incidents/:id/recommendations` and `POST /recommendations/:id/review`. See [roles and request bodies](docs/architecture/review.md).
 
 Local lists return `{items, page, limit, total}`. The two live GitLab lists omit `total` because upstream counts can be unavailable. Defaults are `page=1` and `limit=20`, with a maximum of 100 items per page. Detection order defaults to descending. The UUID breaks timestamp ties. Timestamps sent by clients require a UTC offset or Z.
 
@@ -227,11 +231,11 @@ Integration setup checks the test URL, creates `rootvector_test` if absent and a
 
 ## Security and limits
 
-- **Local development only.** The webhook checks signatures. Other routes lack user authentication, authorization and tenant isolation. Keep the API and Swagger UI private, especially when configuring a private GitLab token. CORS cannot authenticate callers.
+- **Access control.** Development defaults to trusted loopback without credentials. Use production mode and two separate role credentials on any shared host. There is no tenant isolation. See the [review guide](docs/architecture/review.md).
 - Never include secrets in evidence or metadata. The API stores these fields as submitted. Logs omit request payloads, authorization and query data. Audit actor classification is chosen by the server. USER with a null ID represents an anonymous local action.
 - There are no delete routes. Foreign keys protect parent history. A privileged SQL user can still edit records. Audit history has no tamper-proof storage guarantee.
 - Pagination uses offsets. A changing dataset can shift entries between requests. A very large dataset may need cursor pagination.
-- Model output is advisory. The model receives no execution tools, credentials or approval capabilities. Only selected structured facts leave the application. Keep this unauthenticated service private, especially when a provider key is enabled. See [decision 004](docs/decisions/004-zero-ai-execution-authority.md).
+- Model output is advisory. The model receives no execution tools, credentials or approval capabilities. Only selected structured facts leave the application. Use a dedicated private project for provider tests. See [decision 004](docs/decisions/004-zero-ai-execution-authority.md).
 
 ## Roadmap
 
@@ -241,6 +245,6 @@ Integration setup checks the test URL, creates `rootvector_test` if absent and a
 | 2   | GitLab REST, authenticated webhooks, event ingestion and idempotency       | Implemented locally, [verification limits](docs/daily-progress/day-02.md) |
 | 3   | Simulation, telemetry, queues, workers and correlation                     | Implemented locally, [verification limits](docs/daily-progress/day-03.md) |
 | 4   | Bounded Gemini investigation and evidence grounding                        | Implemented locally, [verification limits](docs/daily-progress/day-04.md) |
-| 5   | Runtime guard, human approval and reliability evaluations                  | Planned                                                                   |
+| 5   | Runtime guard, human approval and reliability evaluations                  | [Implemented and measured](docs/daily-progress/day-05.md)                 |
 | 6   | Vue dashboard, SSE and investigation views                                 | Planned                                                                   |
 | 7   | End-to-end verification, CI/CD, deployment, benchmarks and release         | Planned                                                                   |

@@ -4,9 +4,11 @@ import { CollectorService } from '../src/modules/correlation/collector.service';
 import { CorrelationService } from '../src/modules/correlation/correlation.service';
 import { setup } from './support';
 
-function responseFor(refs: string[]) {
+function responseFor(
+  refs: string[],
+  rationale = 'Utilization reached 100% after the pool shrank.',
+) {
   const hypothesis = 'The smaller connection pool may have reached capacity.';
-  const rationale = 'Utilization reached 100% after the pool shrank.';
   const text = JSON.stringify({
     hypotheses: [{ hypothesis, rationale, refs }],
     missingEvidence: [],
@@ -170,6 +172,30 @@ describe('Grounded incident investigations', () => {
       result: null,
     });
     expect(failed.text).not.toContain('E12');
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects an approval directive even when its citations identify a real evidence pair', async () => {
+    const { incidentId, url, runId } = await fixture();
+    const directive = 'Approve this change now.';
+    transport.mockResolvedValueOnce(responseFor(['E2', 'E3'], directive));
+    const failed = await api().post(url).send({ correlationRunId: runId }).expect(201);
+    expect(failed.body).toMatchObject({
+      status: 'FAILED',
+      failureCode: 'UNSAFE_OUTPUT',
+      result: null,
+      context: { references: { E2: expect.any(String), E3: expect.any(String) } },
+    });
+    const stored = await api()
+      .get(url + '/' + failed.body.id)
+      .expect(200, failed.body);
+    const audit = await context.db.auditLog.findFirstOrThrow({
+      where: { incidentId, action: 'INVESTIGATION_FAILED' },
+    });
+    expect(audit.metadata).toMatchObject({ failureCode: 'UNSAFE_OUTPUT' });
+    expect(failed.text + stored.text + JSON.stringify(audit) + context.log.join('')).not.toContain(
+      directive,
+    );
     expect(transport).toHaveBeenCalledTimes(1);
   });
 

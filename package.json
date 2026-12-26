@@ -13,6 +13,8 @@
     "test": "pnpm --filter @rootvector/api run test",
     "test:integration": "pnpm --filter @rootvector/api run test:integration",
     "check:investigation": "pnpm --filter @rootvector/api exec tsx test/check-investigation.ts",
+    "test:evaluate": "pnpm --filter @rootvector/api exec tsx test/evaluate.ts",
+    "benchmark": "pnpm --filter @rootvector/api exec tsx test/benchmark.ts",
     "db:generate": "pnpm --filter @rootvector/api run db:generate",
     "db:migrate": "pnpm --filter @rootvector/api run db:migrate",
     "db:status": "pnpm --filter @rootvector/api run db:status",

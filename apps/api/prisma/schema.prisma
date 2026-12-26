@@ -58,6 +58,12 @@ enum CorrelationStatus {
   FAILED
 }
 
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum InvestigationStatus {
   RUNNING
   COMPLETED
@@ -144,16 +150,17 @@ model Evidence {
 
 // The pending row doubles as a transactional outbox. Redis only needs the run ID.
 model CorrelationRun {
-  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  incidentId     String            @db.Uuid
-  incident       Incident          @relation(fields: [incidentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  correlationId  String            @db.Uuid
-  status         CorrelationStatus @default(PENDING)
-  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
-  nextDispatchAt DateTime          @default(now()) @db.Timestamptz(3)
-  finishedAt     DateTime?         @db.Timestamptz(3)
-  report         Json?             @db.JsonB
-  investigation  Investigation?
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  incidentId      String            @db.Uuid
+  incident        Incident          @relation(fields: [incidentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  correlationId   String            @db.Uuid
+  status          CorrelationStatus @default(PENDING)
+  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
+  nextDispatchAt  DateTime          @default(now()) @db.Timestamptz(3)
+  finishedAt      DateTime?         @db.Timestamptz(3)
+  report          Json?             @db.JsonB
+  investigation   Investigation?
+  recommendations Recommendation[]
 
   @@index([status, nextDispatchAt, id])
   @@index([incidentId, createdAt, id])
@@ -168,11 +175,31 @@ model Investigation {
   status           InvestigationStatus @default(RUNNING)
   model            String?             @db.VarChar(80)
   policyVersion    Int                 @default(1)
+  recommendations  Recommendation[]
   context          Json                @db.JsonB
   result           Json?               @db.JsonB
   failureCode      String?             @db.VarChar(64)
   createdAt        DateTime            @default(now()) @db.Timestamptz(3)
   finishedAt       DateTime?           @db.Timestamptz(3)
+}
+
+model Recommendation {
+  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  correlationRunId String         @db.Uuid
+  correlationRun   CorrelationRun @relation(fields: [correlationRunId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  investigationId  String?        @db.Uuid
+  investigation    Investigation? @relation(fields: [investigationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  proposal         String         @db.VarChar(1000)
+  evidenceIds      String[]       @db.Uuid
+  proposedBy       String         @db.VarChar(120)
+  status           ReviewStatus   @default(PENDING)
+  reviewedBy       String?        @db.VarChar(120)
+  reason           String?        @db.VarChar(500)
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  reviewedAt       DateTime?      @db.Timestamptz(3)
+
+  @@index([correlationRunId, createdAt, id])
+  @@index([investigationId])
 }
 
 model AuditLog {

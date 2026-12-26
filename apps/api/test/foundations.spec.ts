@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { createLogger } from '../src/common/logging';
 import { validateEnv } from '../src/config/environment';
 import { IncidentStatus } from '../src/generated/prisma/client';
@@ -44,6 +45,44 @@ it('does not expose connection strings in startup errors', () => {
   expect(() => validateEnv({ ...env, DATABASE_URL: 'hidden-value' })).toThrow(
     /^Invalid configuration for DATABASE_URL$/,
   );
+});
+
+describe('operator and reviewer credentials', () => {
+  const operator = randomBytes(24).toString('base64url');
+  const reviewer = randomBytes(24).toString('base64url');
+  const production = { ...env, NODE_ENV: 'production' };
+
+  it.each([
+    [undefined, undefined, 'OPERATOR_TOKEN, REVIEWER_TOKEN'],
+    [operator, undefined, 'REVIEWER_TOKEN'],
+    [undefined, reviewer, 'OPERATOR_TOKEN'],
+    [operator, operator, 'REVIEWER_TOKEN'],
+    [operator.slice(0, 31), reviewer, 'OPERATOR_TOKEN'],
+    [operator, reviewer.slice(0, 31), 'REVIEWER_TOKEN'],
+    [operator, reviewer + ' ', 'REVIEWER_TOKEN'],
+  ] as const)(
+    'rejects invalid production credentials without revealing values (case %#)',
+    (op, review, fields) => {
+      expect(() =>
+        validateEnv({ ...production, OPERATOR_TOKEN: op, REVIEWER_TOKEN: review }),
+      ).toThrow(new Error('Invalid configuration for ' + fields));
+    },
+  );
+
+  it('accepts two distinct production credentials at the minimum length', () => {
+    const pair = { OPERATOR_TOKEN: operator, REVIEWER_TOKEN: reviewer };
+    expect(validateEnv({ ...production, ...pair })).toMatchObject(pair);
+  });
+
+  it('allows development without credentials but rejects a partial pair', () => {
+    const development = { ...env, NODE_ENV: 'development' };
+    const local = validateEnv({ ...development, OPERATOR_TOKEN: '', REVIEWER_TOKEN: '' });
+    expect(local.OPERATOR_TOKEN).toBeUndefined();
+    expect(local.REVIEWER_TOKEN).toBeUndefined();
+    expect(() => validateEnv({ ...development, OPERATOR_TOKEN: operator })).toThrow(
+      /^Invalid configuration for REVIEWER_TOKEN$/,
+    );
+  });
 });
 
 const mapping = {
@@ -106,6 +145,8 @@ it('redacts sensitive fields even if added to a structured event', () => {
     apiKey: marker,
     GITLAB_ACCESS_TOKEN: marker,
     GEMINI_API_KEY: marker,
+    OPERATOR_TOKEN: marker,
+    REVIEWER_TOKEN: marker,
     'x-goog-api-key': marker,
     modelOutput: marker,
     prompt: marker,

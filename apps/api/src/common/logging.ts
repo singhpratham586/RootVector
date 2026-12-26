@@ -13,6 +13,8 @@ export function createLogger(level: string, stream: DestinationStream = process.
     'REDIS_URL',
     'GITLAB_ACCESS_TOKEN',
     'GEMINI_API_KEY',
+    'OPERATOR_TOKEN',
+    'REVIEWER_TOKEN',
     'x-goog-api-key',
     'prompt',
     'modelOutput',

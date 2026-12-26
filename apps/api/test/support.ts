@@ -12,6 +12,8 @@ export async function setup(unavailablePort?: number, overrides: NodeJS.ProcessE
   if (unavailablePort) url.port = String(unavailablePort);
   const values = validateEnv({
     ...process.env,
+    OPERATOR_TOKEN: undefined,
+    REVIEWER_TOKEN: undefined,
     CORRELATION_WORKER_ENABLED: 'false',
     GEMINI_ENABLED: 'false',
     GEMINI_API_KEY: undefined,

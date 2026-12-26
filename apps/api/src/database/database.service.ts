@@ -16,6 +16,7 @@ export class DatabaseService extends PrismaClient implements OnApplicationShutdo
       this.gitLabEvent.findFirst({ select: { id: true } }),
       this.correlationRun.findFirst({ select: { id: true } }),
       this.investigation.findFirst({ select: { id: true } }),
+      this.recommendation.findFirst({ select: { id: true } }),
     ]);
   }
 

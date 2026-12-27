@@ -2,11 +2,13 @@
 
 ## Explore a simulated failure
 
-Open the server root. Choose checkout, orders or the pipeline. Select a signal to read the observation behind it. The rule cites both ends of each match. The score measures citation coverage. Even a score of 100 leaves room for another explanation. Export downloads the selected record as JSON.
+Open the server root to see all incidents. Select checkout, orders or the pipeline, then select a signal to read the observation behind it. The rule cites both ends of each match. The score measures citation coverage. Even a score of 100 leaves room for another explanation. Export downloads the selected record as JSON.
 
 The web build assembles examples from the same simulation, correlation and grounding functions as the API. Example hypotheses are written by hand. Opening a demo never creates records or calls a model.
 
-Use **Incidents** to search, or cycle through incidents with the arrows. **Replay** steps through the latest six observations in order. Each group of dots represents one event. The spacing and pulse heights are illustrative. Use the displayed values and UTC timestamps for measurements. Select a peak to inspect the observation. On fine pointers the custom cursor responds to clickable controls. Reduced motion keeps the system pointer and removes decorative animation.
+Use **All incidents** to return to your filters, or cycle through incidents with the arrows. **Replay** steps through the latest six observations in order. Each group of dots represents one event. The spacing and pulse heights are illustrative. Use the displayed values and UTC timestamps for measurements. Select a peak to inspect the observation. On fine pointers the custom cursor responds to clickable controls. Reduced motion keeps the system pointer and removes decorative animation.
+
+On the overview, **Check project** accepts [public CI links and local test reports](../../README.md#check-your-project). The contours on incident cards are decorative. Open a card for the recorded observations.
 
 ## Work with private data
 

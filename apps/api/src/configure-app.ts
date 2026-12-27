@@ -30,7 +30,7 @@ export function configureApp(
     if (_req.path === '/' || _req.path === '/index.html')
       res.set(
         'Content-Security-Policy',
-        "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; style-src 'self' 'unsafe-inline'",
+        "default-src 'self'; connect-src 'self' https://api.github.com https://gitlab.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; style-src 'self' 'unsafe-inline'",
       );
     next();
   });

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted, nextTick } from 'vue';
+import IncidentIndex from './IncidentIndex.vue';
 import IncidentArtwork from './IncidentArtwork.vue';
 import SignalTimeline from './SignalTimeline.vue';
 import VectorCursor from './VectorCursor.vue';
@@ -9,11 +10,8 @@ import {
   Layers,
   Orbit,
   ChevronDown,
-  Search,
-  ListFilter,
   KeyRound,
   ArrowDownToLine,
-  SquareActivity,
   GitBranch,
   ScrollText,
   Activity,
@@ -25,7 +23,6 @@ import {
   Fingerprint,
   Server,
   LogOut,
-  BookOpen,
   ArrowRight,
   GitCommitHorizontal,
   SlidersHorizontal,
@@ -34,7 +31,6 @@ import {
   ShieldCheck,
   LockKeyhole,
   TriangleAlert,
-  ExternalLink,
 } from '@lucide/vue';
 declare const __PUBLIC_INCIDENTS__: typeof import('./demo').demo;
 import { client, type Session, type Incident, type Bundle, type Recommendation } from './api';
@@ -45,10 +41,7 @@ const guest = computed(() => session.value.role === 'guest');
 const write = computed(() => ['local', 'operator'].includes(session.value.role));
 const list = ref<Incident[]>(samples.map((s) => s.incident));
 const projects = ref<{ id: string; name: string }[]>([]);
-const search = ref(''),
-  filter = ref(''),
-  drawer = ref<HTMLDialogElement>(),
-  tab = ref('Overview'),
+const tab = ref('Overview'),
   connected = ref(false);
 const error = ref(''),
   busy = ref(false),
@@ -94,16 +87,6 @@ const code = (id: string) => (id.startsWith('INC-') ? id : id.slice(0, 8));
 const time = (v: string) => new Date(v).toISOString().slice(11, 19);
 const label = (id: string) =>
   guest.value ? id : projects.value.find((p) => p.id === id)?.name || code(id);
-const filtered = computed(() =>
-  list.value.filter(
-    (i) =>
-      (!filter.value || i.status === filter.value) &&
-      [i.title, label(i.projectId), i.id, i.severity]
-        .join(' ')
-        .toLowerCase()
-        .includes(search.value.toLowerCase()),
-  ),
-);
 function problem(e: unknown) {
   error.value = e instanceof Error ? e.message : 'Request failed';
 }
@@ -124,26 +107,61 @@ async function refresh() {
     if (n === ticket) problem(e);
   }
 }
-async function choose(id: string) {
+async function openIncident(id: string) {
   controller?.abort();
   connected.value = false;
-  drawer.value?.close();
+
   error.value = '';
   tab.value = 'Overview';
   opened.value = '';
   chosen.value = id;
   current.value = undefined;
+  window.scrollTo(0, 0);
   await refresh();
-  if (!guest.value && id && chosen.value === id) {
+  if (!guest.value && id && chosen.value === id && current.value) {
     controller = new AbortController();
     void api.stream(id, controller.signal, refresh, (v) => (connected.value = v));
   }
 }
-onUnmounted(() => controller?.abort());
+// Hash routes work on reload without adding a server-side SPA fallback.
+function choose(id: string) {
+  const url = '#/incidents/' + id;
+  if (chosen.value) history.replaceState(history.state, '', url);
+  else history.pushState({ fromIndex: true }, '', url);
+  return openIncident(id);
+}
+function home() {
+  history.replaceState(null, '', location.pathname);
+  return openIncident('');
+}
+function backToIndex() {
+  if (history.state?.fromIndex) history.back();
+  else void home();
+}
+function route() {
+  const match = location.hash.match(/^#\/incidents\/([\w-]+)$/);
+  // Resolve only IDs visible to this session, including after logout.
+  const item = list.value.find((i) => i.id === match?.[1]);
+  if (location.hash && !item) history.replaceState(null, '', location.pathname);
+  void openIncident(item?.id ?? '');
+}
+window.addEventListener('popstate', route);
+onUnmounted(() => {
+  controller?.abort();
+  window.removeEventListener('popstate', route);
+});
+watch(
+  [inc, chosen],
+  () => {
+    document.title = inc.value ? inc.value.title + ' · RootVector' : 'Incidents · RootVector';
+  },
+  { immediate: true },
+);
+
 watch(tab, () => {
   opened.value = '';
 });
-void choose(list.value[0].id);
+route();
 async function focusEvidence(id: string) {
   tab.value = 'Overview';
   await nextTick();
@@ -173,7 +191,6 @@ const headline = computed(() => {
   return [words.slice(0, n).join(' '), words.slice(n).join(' ')];
 });
 function show(name: string, defaults: Record<string, string> = {}) {
-  drawer.value?.close();
   error.value = '';
   form.value = name;
   fields.value = { severity: 'SEV2', type: 'LOG', ...defaults };
@@ -191,8 +208,7 @@ function signOut() {
   session.value = { role: 'guest', investigations: false };
   projects.value = [];
   list.value = samples.map((s) => s.incident);
-  search.value = filter.value = '';
-  void choose(list.value[0].id);
+  void home();
 }
 async function action(path: string, body: unknown = {}, method = 'POST') {
   busy.value = true;
@@ -221,9 +237,13 @@ async function submit() {
       session.value = identity;
       list.value = items;
       projects.value = names;
-      filter.value = search.value = '';
       dismiss();
-      await choose(items[0]?.id || '');
+      history.replaceState(null, '', location.pathname);
+      controller?.abort();
+      ticket++;
+      chosen.value = '';
+      current.value = undefined;
+      connected.value = false;
       return;
     }
     if (form.value === 'New incident') {
@@ -235,7 +255,6 @@ async function submit() {
         f.severity,
       );
       projects.value = await api.projects();
-      filter.value = search.value = '';
       dismiss();
       await choose(created.id);
       return;
@@ -297,75 +316,14 @@ function download() {
 <template>
   <div class="shell">
     <VectorCursor />
-    <dialog ref="drawer" class="drawer" aria-label="Incidents" @click.self="drawer?.close()">
-      <aside>
-        <div class="drawer-brand flex items-center gap-3">
-          <img src="/favicon.svg" width="30" alt="" />RootVector
-          <button class="ml-auto" aria-label="Close incidents" @click="drawer?.close()">
-            <X />
-          </button>
-        </div>
-        <div class="sidehead flex items-center gap-2">
-          <SquareActivity /> Incidents <small>{{ filtered.length }}</small><button
-            v-if="write"
-            class="ml-auto"
-            aria-label="New incident"
-            @click="show('New incident')"
-          >
-            <Plus />
-          </button>
-        </div>
-        <div class="search flex items-center gap-2">
-          <Search /><input
-            v-model="search"
-            placeholder="Search incidents"
-            aria-label="Search incidents"
-          /><ListFilter /><select v-model="filter" aria-label="Filter by status">
-            <option value="">All statuses</option>
-            <option v-for="s in [...new Set(list.map((i) => i.status))]" :key="s" :value="s">
-              {{ fmt(s) }}
-            </option>
-          </select>
-        </div>
-        <button v-if="filter" class="filter" @click="filter = ''">{{ fmt(filter) }} ×</button>
-        <div class="queue">
-          <button
-            v-for="i in filtered"
-            :key="i.id"
-            class="case"
-            :aria-current="i.id === chosen"
-            @click="choose(i.id)"
-          >
-            <span class="flex items-center gap-2"
-              ><b :class="i.severity">{{ i.severity }}</b
-              ><code>{{ code(i.id) }}</code
-              ><time class="ml-auto">{{ time(i.detectedAt).slice(0, 5) }}</time></span
-            >
-            <strong>{{ i.title }}</strong>
-            <span class="flex items-center gap-2"
-              ><i :class="i.status"></i>{{ fmt(i.status) }}</span
-            >
-          </button>
-          <p v-if="!filtered.length" class="p-5 text-sm">No matching incidents.</p>
-        </div>
-        <footer>
-          <a
-            href="https://github.com/singhpratham586/RootVector"
-            target="_blank"
-            rel="noopener"
-            class="flex gap-3 items-center"
-            ><BookOpen /> Project on GitHub <ExternalLink class="ml-auto"
-          /></a>
-        </footer>
-      </aside>
-    </dialog>
     <main>
       <header>
         <div class="frame topbar">
           <div class="brand"><img src="/favicon.svg" alt="" />RootVector</div>
-          <button class="browse" aria-label="Open incidents" @click="drawer?.showModal()">
-            <Layers /><span>Incidents</span><ChevronDown />
+          <button v-if="chosen" class="browse" aria-label="All incidents" @click="backToIndex">
+            <ArrowLeft /><span>All incidents</span>
           </button>
+          <span v-else class="browse landing-label"><Layers /> Workspace</span>
           <nav v-if="current" aria-label="Incident sections">
             <button v-for="t in tabs" :key="t" :aria-pressed="tab === t" @click="tab = t">
               {{ t
@@ -376,8 +334,14 @@ function download() {
           </nav>
           <div class="userbar">
             <span class="mode"
-              ><i :class="{ offline: !connected && !guest }" />{{
-                guest ? 'Demo data' : connected ? 'Live' : 'Connecting'
+              ><i :class="{ offline: !!chosen && !connected && !guest }" />{{
+                guest
+                  ? 'Demo data'
+                  : !chosen
+                    ? fmt(session.role)
+                    : connected
+                      ? 'Live'
+                      : 'Connecting'
               }}</span
             >
             <button
@@ -399,14 +363,25 @@ function download() {
       </header>
       <div class="frame content">
         <p v-if="error && !form" role="alert" class="error">
-          {{ error }} <button @click="choose(chosen)">Retry</button>
+          {{ error }} <button @click="refresh">Retry</button>
         </p>
+        <KeepAlive :key="session.role"
+          ><IncidentIndex
+            v-if="!chosen"
+            :items="list"
+            :label="label"
+            :write="write"
+            :guest="guest"
+            @open="choose"
+            @create="show('New incident', $event)"
+            @reload="refresh"
+        /></KeepAlive>
         <template v-if="current && inc">
           <div class="hero" :class="{ compact: tab !== 'Overview' }">
             <IncidentArtwork v-if="tab === 'Overview'" />
             <div :key="inc.id" class="summary">
               <div class="eyebrow">
-                <button class="incident-id" title="Browse incidents" @click="drawer?.showModal()">
+                <button class="incident-id" title="Return to all incidents" @click="backToIndex">
                   {{ code(inc.id) }}
                 </button>
                 <span class="slash">/</span>
@@ -665,16 +640,17 @@ function download() {
             </div>
           </article>
         </template>
-        <div v-else-if="!error" class="blank">
+        <div v-else-if="chosen && !error" class="blank">
           <CircleCheck />
-          <h1>{{ chosen ? 'Loading incident…' : 'No incidents yet' }}</h1>
-          <button v-if="write && !chosen" class="btn primary" @click="show('New incident')">
-            New incident
-          </button>
+          <h1>Loading incident…</h1>
         </div>
       </div>
       <div class="frame endnote">
-        <span>RootVector</span
+        <a
+          href="https://github.com/singhpratham586/RootVector/blob/main/docs/architecture/gitlab-integration.md"
+          target="_blank"
+          rel="noopener"
+          >GitLab setup <ArrowUpRight /></a
         ><a href="https://github.com/singhpratham586/RootVector" target="_blank" rel="noopener"
           >View source <ArrowUpRight
         /></a>
@@ -697,7 +673,8 @@ function download() {
         <div class="pad grid gap-4">
           <template v-if="form === 'Workspace access'"
             ><p>
-              Use an operator or reviewer token. Access lasts until sign-out or a page refresh.
+              Use a RootVector operator or reviewer token. Access lasts until sign-out or a page
+              refresh.
             </p>
             <label
               >Bearer token<input
@@ -705,7 +682,15 @@ function download() {
                 type="password"
                 autocomplete="off"
                 placeholder="Private token" /></label
-            ><small>Local development can continue without a token.</small></template
+            ><small>Local development can continue without a token.</small>
+            <p>
+              Operators can create a project under <strong>New incident</strong>, then add logs with
+              <strong>Add evidence</strong>.
+            </p>
+            <p>
+              For a public CI link or test report, use <strong>Check project</strong> on the
+              incidents page. No token required.
+            </p></template
           >
           <template v-if="form === 'New incident'"
             ><label

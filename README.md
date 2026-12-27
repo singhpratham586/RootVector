@@ -14,16 +14,17 @@
 
 ## Site overview
 
-[Open the workspace](https://rootvector-pqge.onrender.com/) to investigate a checkout failure, a database connection shortage or a broken CI contract. Use the arrows to switch incidents. The tour below shows the same screens you can explore in the demo.
+[Open the workspace](https://rootvector-pqge.onrender.com/) to see all incidents. Pick any card to explore its timeline and evidence. **All incidents** takes you back to the same search, filters and layout.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/workspace.webp">
-  <img src="docs/assets/site-tour.webp" alt="RootVector tour showing the incident picker, timeline replay, cited evidence, history, human review and all three demo scenarios" width="100%">
+  <img src="docs/assets/site-tour.webp" alt="RootVector tour showing the incident overview, project checker, timeline replay, evidence, history and reviews" width="100%">
 </picture>
 
 | Where to go                    | What you can do                                                                                        |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| **Incidents**                  | Search by title, service or severity. Filter by status and switch between cases.                       |
+| **Incidents**                  | Search by title or project. Filter by status and severity, sort by time or switch to list view.        |
+| **Check project**              | Look up a public GitHub or GitLab CI result or inspect a local test report.                            |
 | **Overview → Signal timeline** | Replay recent events in order. Select a peak to open the underlying log, metric or change.             |
 | **Overview → Investigation**   | Compare a hypothesis with its citations, inspect the evidence score and identify missing observations. |
 | **Reviews**                    | Read a proposal and its rationale. In a private workspace, operators propose and reviewers decide.     |
@@ -31,6 +32,17 @@
 | **Export report**              | Download the selected incident, evidence and analysis as JSON.                                         |
 
 [Still screenshot](docs/assets/workspace.webp) · [Workspace access and roles](docs/architecture/review.md) · [Dashboard guide](docs/daily-progress/day-06.md)
+
+### Check your project
+
+On the [incidents page](https://rootvector-pqge.onrender.com/), choose **Check project**. No workspace token is required.
+
+- **Check link** accepts a public GitHub or GitLab.com repository URL, a GitHub Actions workflow or run, or a GitLab pipeline. Try `https://github.com/singhpratham586/RootVector`. A repository check shows the latest single run on the default branch. Use a specific run URL to inspect a particular build.
+- **Import test report** reads one JUnit XML or Jest/Vitest JSON file up to 5 MiB in your browser. You can drop it on the import area. Failed tests include available error messages. Empty or skipped-only runs cannot pass.
+
+The browser requests public CI data directly from the provider without credentials. Results describe the selected run or report. RootVector does not execute repository code. If CI results are private or unavailable, export a test report and import it instead.
+
+Operators can use **Draft incident** on a failed check. Review the description, remove sensitive details and select or create a project before confirming. Only the confirmed draft is saved. Use **Add evidence** for individual observations, then **Run correlation**. For ongoing pipeline and job events, see [GitLab webhook setup](docs/architecture/gitlab-integration.md).
 
 ## Inside an investigation
 
@@ -44,7 +56,7 @@
 
 At **14:28 UTC**, a pricing release reaches checkout. Three minutes later, **90 of 500 requests** return a 5xx error. Did the release cause the spike?
 
-1. Open [Checkout errors after a release](https://rootvector-pqge.onrender.com/) and press **Replay**.
+1. Open [Checkout errors after a release](https://rootvector-pqge.onrender.com/#/incidents/INC-1042) and press **Replay**.
 2. Select **E2** and **E4** to compare the deployment with the error spike. Open **E3** to see the missing tax rate.
 3. Check **Missing evidence**. A trace of the same order on the previous revision could help test the explanation. The score measures citation coverage. Even a score of 100 leaves room for other explanations.
 

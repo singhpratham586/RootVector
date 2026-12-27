@@ -1,7 +1,42 @@
 import { test, expect } from '@playwright/test';
 
+test('the incident list supports browser history and direct links', async ({ page }) => {
+  await page.goto('/');
+  const heading = page.getByRole('heading', { name: 'Incidents', exact: true });
+  const cases = page.locator('.case');
+  await expect(heading).toBeVisible();
+  await expect(cases).toHaveCount(3);
+  await page.getByRole('button', { name: /^Awaiting review/ }).click();
+  await expect(cases).toHaveCount(1);
+  await expect(cases).toContainText('INC-1041');
+  await page.getByRole('button', { name: /^All incidents/ }).click();
+  await page.getByLabel('Filter by severity').selectOption('SEV3');
+  await expect(cases).toHaveCount(1);
+  await page.getByLabel('Filter by severity').selectOption('');
+  await page.getByRole('button', { name: 'List view' }).click();
+  await page.getByRole('button', { name: 'Sort oldest first' }).click();
+  await expect(cases.first()).toContainText('INC-1040');
+  await cases.filter({ hasText: 'Order API pipeline failed' }).click();
+  const title = page.getByRole('heading', { name: 'Order API pipeline failed' });
+  await expect(title).toBeVisible();
+  await page.goBack();
+  await expect(heading).toBeVisible();
+  await expect(page.getByRole('button', { name: 'List view' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.goForward();
+  await expect(title).toBeVisible();
+  await page.reload();
+  await expect(title).toBeVisible();
+});
+
 test('explore simulated incidents and inspect citations', async ({ page }) => {
   await page.goto('/');
+  const cases = page.locator('.case');
+  const search = page.getByLabel('Search incidents');
+  const back = page.getByRole('button', { name: 'All incidents' });
+  await cases.filter({ hasText: 'Checkout errors after a release' }).click();
   await expect(
     page.getByRole('heading', { name: 'Checkout errors after a release' }),
   ).toBeVisible();
@@ -21,18 +56,23 @@ test('explore simulated incidents and inspect citations', async ({ page }) => {
   await page.getByRole('button', { name: 'Replay' }).click();
   await expect(page.locator('.reading')).toContainText('Checkout baseline');
   await page.getByRole('button', { name: 'Pause' }).click();
-  await page.getByRole('button', { name: 'Open incidents' }).click();
-  await page.getByPlaceholder('Search incidents').fill('pool');
-  await expect(page.locator('.case')).toHaveCount(0);
-  await page.getByPlaceholder('Search incidents').fill('database');
-  await page.locator('.case').click();
+  await back.click();
+  await search.fill('no-matching-record');
+  await expect(cases).toHaveCount(0);
+  await search.fill('database');
+  await expect(cases).toHaveCount(1);
+  await cases.click();
   await page.locator('.node').nth(1).click();
   await expect(page.locator('.detail')).toContainText('40 to 10');
   await page.setViewportSize({ width: 390, height: 840 });
   expect(await page.locator('body').evaluate((e) => e.scrollWidth)).toBe(390);
-  await page.getByRole('button', { name: 'Open incidents' }).click();
-  await page.getByPlaceholder('Search incidents').fill('');
-  await page.getByText('Order API pipeline failed').click();
+  await back.click();
+  await expect(search).toHaveValue('database');
+  await expect(cases).toHaveCount(1);
+  await search.clear();
+  await expect(cases).toHaveCount(3);
+  expect(await page.locator('body').evaluate((e) => e.scrollWidth)).toBe(390);
+  await cases.filter({ hasText: 'Order API pipeline failed' }).click();
   await expect(page.locator('.dial')).toContainText('75');
   await page.getByLabel('How the evidence score works').click();
   await expect(page.locator('.method p')).toBeVisible();
@@ -77,6 +117,7 @@ test('operator requests correlation, reviewer records a decision over a live ses
     await page.getByText('Workspace access').click();
     await page.getByLabel('Bearer token').fill(token);
     await page.getByText('Open workspace').click();
+    await page.locator('.case').filter({ hasText: incident.title }).click();
     await page.getByRole('heading', { name: incident.title }).waitFor();
     await expect(page.locator('.mode')).toHaveText('Live');
     return page;
